@@ -1,13 +1,13 @@
+import { ProfileProvider } from "@/profile/ProfileProvider";
+import { ThemeProvider, useTheme } from "@/theme/ThemeProvider";
+import { AvatarTransitionProvider } from "@/transitions/AvatarTransition";
+import { WardrobeProvider } from "@/wardrobe/WardrobeProvider";
 import { Stack } from "expo-router";
 import {
   DarkTheme,
   DefaultTheme,
   ThemeProvider as NavigationThemeProvider,
 } from "expo-router/react-navigation";
-
-import { ProfileProvider } from "@/profile/ProfileProvider";
-import { ThemeProvider, useTheme } from "@/theme/ThemeProvider";
-import { AvatarTransitionProvider } from "@/transitions/AvatarTransition";
 
 function RootStack() {
   const { colors, isDark } = useTheme();
@@ -56,9 +56,11 @@ export default function RootLayout() {
   return (
     <ThemeProvider>
       <ProfileProvider>
-        <AvatarTransitionProvider>
-          <RootStack />
-        </AvatarTransitionProvider>
+        <WardrobeProvider>
+          <AvatarTransitionProvider>
+            <RootStack />
+          </AvatarTransitionProvider>
+        </WardrobeProvider>
       </ProfileProvider>
     </ThemeProvider>
   );

@@ -12,13 +12,11 @@ import {
 
 import { FadeInUp } from "@/components/FadeInUp";
 import { ItemCard } from "@/components/ItemCard";
-import {
-  CATEGORIES,
-  SAMPLE_ITEMS,
-  type Category,
-} from "@/data/sampleItems";
+import { CATEGORIES, type Category } from "@/data/sampleItems";
 import { useTabBarSpace } from "@/theme/layout";
 import { useTheme } from "@/theme/ThemeProvider";
+import { useWardrobe } from "@/wardrobe/WardrobeProvider";
+
 
 const PADDING = 16;
 const GAP = 12;
@@ -27,6 +25,7 @@ export default function WardrobeScreen() {
   const { colors } = useTheme();
   const tabBarSpace = useTabBarSpace();
   const { width: screenWidth } = useWindowDimensions();
+  const { items } = useWardrobe();
 
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<Category | "All">("All");
@@ -35,7 +34,7 @@ export default function WardrobeScreen() {
 
   const visibleItems = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return SAMPLE_ITEMS.filter((item) => {
+    return items.filter((item) => {
       const matchesCategory = category === "All" || item.category === category;
       const matchesQuery =
         q === "" ||
@@ -43,7 +42,7 @@ export default function WardrobeScreen() {
         item.colorName.toLowerCase().includes(q);
       return matchesCategory && matchesQuery;
     });
-  }, [query, category]);
+  }, [items, query, category]);
 
   const header = (
     <View style={styles.header}>

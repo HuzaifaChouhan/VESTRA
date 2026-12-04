@@ -4,11 +4,11 @@ import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from "react-n
 import { FadeInUp } from "@/components/FadeInUp";
 import { ItemCard } from "@/components/ItemCard";
 import { OutfitCard } from "@/components/OutfitCard";
-import { SAMPLE_ITEMS } from "@/data/sampleItems";
 import { SAMPLE_OUTFITS } from "@/data/sampleOutfits";
 import { useProfile } from "@/profile/ProfileProvider";
 import { useTabBarSpace } from "@/theme/layout";
 import { useTheme } from "@/theme/ThemeProvider";
+import { useWardrobe } from "@/wardrobe/WardrobeProvider";
 
 function SectionHeader({ title, onSeeAll }: { title: string; onSeeAll: () => void }) {
   const { colors } = useTheme();
@@ -26,9 +26,10 @@ export default function HomeScreen() {
   const { colors } = useTheme();
   const { profile } = useProfile();
   const tabBarSpace = useTabBarSpace();
+  const { items } = useWardrobe();
 
   // Newest first. Real "date added" will come with the database.
-  const recentItems = [...SAMPLE_ITEMS].reverse().slice(0, 6);
+  const recentItems = [...items].reverse().slice(0, 6);
   const recentOutfits = [...SAMPLE_OUTFITS].reverse().slice(0, 4);
 
   return (

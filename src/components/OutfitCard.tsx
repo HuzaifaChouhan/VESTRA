@@ -1,14 +1,15 @@
 import { StyleSheet, Text, View } from "react-native";
 
-import { SAMPLE_ITEMS } from "@/data/sampleItems";
 import type { Outfit } from "@/data/sampleOutfits";
 import { useTheme } from "@/theme/ThemeProvider";
+import { useWardrobe } from "@/wardrobe/WardrobeProvider";
 
 export function OutfitCard({ outfit, width }: { outfit: Outfit; width: number }) {
   const { colors } = useTheme();
+  const { items: allItems } = useWardrobe();
 
   const items = outfit.itemIds
-    .map((id) => SAMPLE_ITEMS.find((item) => item.id === id))
+    .map((id) => allItems.find((item) => item.id === id))
     .filter((item) => item !== undefined);
 
   return (

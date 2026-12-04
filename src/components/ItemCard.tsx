@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { StyleSheet, Text, View } from "react-native";
+import { Image, StyleSheet, Text, View } from "react-native";
 
 import type { Category, WardrobeItem } from "@/data/sampleItems";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -23,11 +23,19 @@ export function ItemCard({ item, width }: { item: WardrobeItem; width: number })
       ]}
     >
       <View style={[styles.tile, { backgroundColor: item.color }]}>
-        <Ionicons
-          name={CATEGORY_ICONS[item.category]}
-          size={40}
-          color="rgba(0,0,0,0.35)"
-        />
+        {item.imageUri ? (
+          <Image
+            source={{ uri: item.imageUri }}
+            style={StyleSheet.absoluteFill}
+            resizeMode="cover"
+          />
+        ) : (
+          <Ionicons
+            name={CATEGORY_ICONS[item.category]}
+            size={40}
+            color="rgba(0,0,0,0.35)"
+          />
+        )}
       </View>
       <View style={styles.info}>
         <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>

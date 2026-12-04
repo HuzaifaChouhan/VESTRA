@@ -14,6 +14,7 @@ export type WardrobeItem = {
   category: Category;
   color: string; // hex, used for the placeholder tile
   colorName: string;
+  imageUri?: string; // the "?" means optional: sample items have no photo
 };
 
 export const SAMPLE_ITEMS: WardrobeItem[] = [

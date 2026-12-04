@@ -14,9 +14,9 @@ import {
 import { useTheme } from "@/theme/ThemeProvider";
 
 const TABS = [
-  { href: "/", label: "Wardrobe", icon: "shirt", iconOutline: "shirt-outline" },
+  { href: "/", label: "Home", icon: "home", iconOutline: "home-outline" },
   { href: "/outfits", label: "Outfits", icon: "albums", iconOutline: "albums-outline" },
-  { href: "/assistant", label: "Assistant", icon: "sparkles", iconOutline: "sparkles-outline" },
+  { href: "/wardrobe", label: "Wardrobe", icon: "shirt", iconOutline: "shirt-outline" },
   { href: "/profile", label: "Profile", icon: "person", iconOutline: "person-outline" },
 ] as const;
 

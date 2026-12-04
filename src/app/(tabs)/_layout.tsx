@@ -20,10 +20,10 @@ export default function TabsLayout() {
             headerTintColor: colors.text,
           }}
         >
-          <Tabs.Screen name="index" options={{ title: "Wardrobe" }} />
-          <Tabs.Screen name="outfits" options={{ title: "Outfits" }} />
-          <Tabs.Screen name="assistant" options={{ title: "Assistant" }} />
-          <Tabs.Screen name="profile" options={{ title: "Profile" }} />
+        <Tabs.Screen name="index" options={{ title: "Home" }} />
+        <Tabs.Screen name="outfits" options={{ title: "Outfits" }} />
+        <Tabs.Screen name="wardrobe" options={{ title: "Wardrobe" }} />
+        <Tabs.Screen name="profile" options={{ title: "Profile" }} />
         </Tabs>
       </BlurTargetView>
       <GlassTabBar targetRef={targetRef} />

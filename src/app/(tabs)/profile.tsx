@@ -1,11 +1,11 @@
+import { useProfile } from "@/profile/ProfileProvider";
+import { useTabBarSpace } from "@/theme/layout";
+import { useTheme } from "@/theme/ThemeProvider";
+import { AVATAR_SIZE, useAvatarTransition } from "@/transitions/AvatarTransition";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useRef } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-
-import { useProfile } from "@/profile/ProfileProvider";
-import { useTheme } from "@/theme/ThemeProvider";
-import { AVATAR_SIZE, useAvatarTransition } from "@/transitions/AvatarTransition";
 
 const MODES = [
   { value: "system", label: "System" },
@@ -53,6 +53,7 @@ export default function ProfileScreen() {
   const { colors, mode, setMode } = useTheme();
   const { profile } = useProfile();
   const { setSource } = useAvatarTransition();
+  const tabBarSpace = useTabBarSpace();
 
   const avatarRef = useRef<View>(null);
 
@@ -73,7 +74,7 @@ export default function ProfileScreen() {
   return (
     <ScrollView
       style={{ backgroundColor: colors.background }}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, { paddingBottom: tabBarSpace }]}
     >
       <View style={styles.header}>
         <View

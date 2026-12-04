@@ -9,6 +9,9 @@ export const lightColors = {
   onPrimary: "#FBF8F1",
   accent: "#E8B84A",
   danger: "#C8453B",
+  glass: "rgba(251, 248, 241, 0.45)",
+  glassBorder: "rgba(35, 31, 26, 0.10)",
+  glassActive: "rgba(109, 59, 201, 0.14)",
 };
 
 export type ThemeColors = typeof lightColors;
@@ -24,4 +27,7 @@ export const darkColors: ThemeColors = {
   onPrimary: "#1A0F33",
   accent: "#F0C660",
   danger: "#EE7066",
+  glass: "rgba(30, 26, 30, 0.45)",
+  glassBorder: "rgba(255, 255, 255, 0.14)",
+  glassActive: "rgba(160, 116, 245, 0.22)",
 };

@@ -1,12 +1,19 @@
 import { router } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
+import { useTheme } from "@/theme/ThemeProvider";
+
 export default function Index() {
+  const { colors } = useTheme();
+
   return (
-    <View style={styles.container}>
-      <Text>Wardrobe</Text>
-      <Pressable style={styles.button} onPress={() => router.push("/add-item")}>
-        <Text style={styles.buttonText}>+ Add item</Text>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <Text style={{ color: colors.text }}>Wardrobe</Text>
+      <Pressable
+        style={[styles.button, { backgroundColor: colors.primary }]}
+        onPress={() => router.push("/add-item")}
+      >
+        <Text style={{ color: colors.onPrimary }}>+ Add item</Text>
       </Pressable>
     </View>
   );
@@ -14,6 +21,5 @@ export default function Index() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, alignItems: "center", justifyContent: "center", gap: 16 },
-  button: { backgroundColor: "#111111", paddingVertical: 12, paddingHorizontal: 20 },
-  buttonText: { color: "#ffffff" },
+  button: { paddingVertical: 12, paddingHorizontal: 20 },
 });

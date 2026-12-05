@@ -56,31 +56,39 @@ export default function ItemDetailScreen() {
     );
   }
 
-  function performDelete() {
-    if (!item) return;
+  async function performDelete() {
+    if (!item || isDeleting) return;
     setIsDeleting(true);
-    deleteItem(item.id);
-    router.back();
+    try {
+      await deleteItem(item.id);
+      router.back();
+    } catch (err) {
+      setIsDeleting(false);
+      Alert.alert(
+        "Could not delete item",
+        err instanceof Error ? err.message : "Please try again."
+      );
+    }
   }
 
   function confirmDelete() {
-    if (!item) return;
+    if (!item || isDeleting) return;
     if (Platform.OS === "web") {
       if (window.confirm(`Remove "${item.name}" from your wardrobe?`)) {
-        performDelete();
+        void performDelete();
       }
       return;
     }
 
     Alert.alert("Delete item", `Remove "${item.name}" from your wardrobe?`, [
       { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: performDelete },
+      { text: "Delete", style: "destructive", onPress: () => void performDelete() },
     ]);
   }
 
-  function handleSave(values: ItemFormValues) {
+  async function handleSave(values: ItemFormValues) {
     if (!item) return;
-    updateItem(item.id, values);
+    await updateItem(item.id, values);
     setIsEditing(false);
   }
 

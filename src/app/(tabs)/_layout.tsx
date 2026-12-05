@@ -1,6 +1,6 @@
 import { BlurTargetView } from "expo-blur";
 import { Tabs } from "expo-router";
-import { useRef } from "react";
+import { useRef, type ComponentRef } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { GlassTabBar } from "@/components/GlassTabBar";
@@ -8,7 +8,7 @@ import { useTheme } from "@/theme/ThemeProvider";
 
 export default function TabsLayout() {
   const { colors } = useTheme();
-  const targetRef = useRef<View | null>(null);
+  const targetRef = useRef<ComponentRef<typeof View> | null>(null);
 
   return (
     <View style={styles.root}>

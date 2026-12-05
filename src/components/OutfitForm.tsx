@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
 import {
+  ActivityIndicator,
   Image,
   Pressable,
   ScrollView,
@@ -13,8 +14,12 @@ import {
 } from "react-native";
 
 import { CATEGORY_ICONS } from "@/constants/itemOptions";
-import { CATEGORIES, type Category } from "@/data/sampleItems";
-import { OUTFIT_OCCASIONS, type Outfit } from "@/data/sampleOutfits";
+import {
+  CATEGORIES,
+  OUTFIT_OCCASIONS,
+  type Category,
+  type Outfit,
+} from "@/constants/wardrobe";
 import { useTheme } from "@/theme/ThemeProvider";
 import { useWardrobe } from "@/wardrobe/WardrobeProvider";
 
@@ -23,7 +28,7 @@ export type OutfitFormValues = Omit<Outfit, "id">;
 type OutfitFormProps = {
   initialOutfit?: Outfit;
   submitLabel: string;
-  onSubmit: (values: OutfitFormValues) => void;
+  onSubmit: (values: OutfitFormValues) => void | Promise<void>;
   onCancel?: () => void;
 };
 
@@ -53,6 +58,7 @@ export function OutfitForm({
   });
   const [categoryFilter, setCategoryFilter] = useState<Category | "All">("All");
   const [error, setError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const cardWidth = (screenWidth - PADDING * 2 - GAP) / 2;
 
@@ -78,7 +84,8 @@ export function OutfitForm({
     );
   }
 
-  function handleSubmit() {
+  async function handleSubmit() {
+    if (isSubmitting) return;
     const trimmedName = name.trim();
     const trimmedOccasion = occasion.trim();
 
@@ -95,12 +102,20 @@ export function OutfitForm({
       return;
     }
 
-    onSubmit({
-      name: trimmedName,
-      occasion: trimmedOccasion,
-      itemIds: selectedIds,
-      isFavorite: initialOutfit?.isFavorite ?? false,
-    });
+    setError("");
+    setIsSubmitting(true);
+    try {
+      await onSubmit({
+        name: trimmedName,
+        occasion: trimmedOccasion,
+        itemIds: selectedIds,
+        isFavorite: initialOutfit?.isFavorite ?? false,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save outfit.");
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   return (
@@ -372,20 +387,26 @@ export function OutfitForm({
       <View style={styles.actions}>
         <Pressable
           onPress={handleSubmit}
+          disabled={isSubmitting}
           style={({ pressed }) => [
             styles.save,
             { backgroundColor: colors.primary },
             pressed && styles.pressed,
           ]}
         >
-          <Text style={[styles.saveText, { color: colors.onPrimary }]}>
-            {submitLabel}
-          </Text>
+          {isSubmitting ? (
+            <ActivityIndicator color={colors.onPrimary} />
+          ) : (
+            <Text style={[styles.saveText, { color: colors.onPrimary }]}>
+              {submitLabel}
+            </Text>
+          )}
         </Pressable>
 
         {onCancel && (
           <Pressable
             onPress={onCancel}
+            disabled={isSubmitting}
             style={({ pressed }) => [
               styles.cancel,
               { backgroundColor: colors.surface, borderColor: colors.border },

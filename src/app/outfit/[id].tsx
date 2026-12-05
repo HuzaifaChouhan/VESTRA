@@ -64,31 +64,39 @@ export default function OutfitDetailScreen() {
 
   const isFavorite = Boolean(outfit.isFavorite);
 
-  function performDelete() {
-    if (!outfit) return;
+  async function performDelete() {
+    if (!outfit || isDeleting) return;
     setIsDeleting(true);
-    deleteOutfit(outfit.id);
-    router.back();
+    try {
+      await deleteOutfit(outfit.id);
+      router.back();
+    } catch (err) {
+      setIsDeleting(false);
+      Alert.alert(
+        "Could not delete outfit",
+        err instanceof Error ? err.message : "Please try again."
+      );
+    }
   }
 
   function confirmDelete() {
-    if (!outfit) return;
+    if (!outfit || isDeleting) return;
     if (Platform.OS === "web") {
       if (window.confirm(`Delete "${outfit.name}"?`)) {
-        performDelete();
+        void performDelete();
       }
       return;
     }
 
     Alert.alert("Delete outfit", `Delete "${outfit.name}"?`, [
       { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: performDelete },
+      { text: "Delete", style: "destructive", onPress: () => void performDelete() },
     ]);
   }
 
-  function handleSave(values: OutfitFormValues) {
+  async function handleSave(values: OutfitFormValues) {
     if (!outfit) return;
-    updateOutfit(outfit.id, values);
+    await updateOutfit(outfit.id, values);
     setIsEditing(false);
   }
 

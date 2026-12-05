@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import { router, usePathname } from "expo-router";
-import type { RefObject } from "react";
+import type { ComponentRef, RefObject } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -25,7 +25,7 @@ type Tab = (typeof TABS)[number];
 const LEFT_TABS = TABS.slice(0, 2);
 const RIGHT_TABS = TABS.slice(2);
 
-export function GlassTabBar({ targetRef }: { targetRef: RefObject<View | null> }) {
+export function GlassTabBar({ targetRef }: { targetRef: RefObject<ComponentRef<typeof View> | null> }) {
   const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const pathname = usePathname();

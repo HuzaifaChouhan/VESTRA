@@ -1,63 +1,300 @@
-import { createContext, useContext, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
+import { Alert } from "react-native";
 
-import { SAMPLE_OUTFITS, type Outfit } from "@/data/sampleOutfits";
-import { usePersistedState } from "@/storage/usePersistedState";
+import { useAuth } from "@/auth/AuthProvider";
+import type { Outfit } from "@/constants/wardrobe";
+import { supabase } from "@/lib/supabase";
 
 export type OutfitInput = Omit<Outfit, "id">;
 
+type OutfitItemRow = {
+  item_id: string;
+  position: number;
+};
+
+type OutfitRow = {
+  id: string;
+  name: string;
+  occasion: string;
+  is_favorite: boolean;
+  outfit_items?: OutfitItemRow[] | null;
+};
+
 type OutfitsContextValue = {
   outfits: Outfit[];
-  addOutfit: (outfit: OutfitInput) => void;
-  updateOutfit: (id: string, updates: Partial<OutfitInput>) => void;
-  deleteOutfit: (id: string) => void;
-  toggleFavorite: (id: string) => void;
+  isLoading: boolean;
+  error: string | null;
+  refreshOutfits: () => Promise<void>;
+  addOutfit: (outfit: OutfitInput) => Promise<void>;
+  updateOutfit: (id: string, updates: Partial<OutfitInput>) => Promise<void>;
+  deleteOutfit: (id: string) => Promise<void>;
+  toggleFavorite: (id: string) => Promise<void>;
 };
 
 const OutfitsContext = createContext<OutfitsContextValue | null>(null);
 
-export function OutfitsProvider({ children }: { children: ReactNode }) {
-  const [outfits, setOutfits, loaded] = usePersistedState<Outfit[]>(
-    "vestra.outfits",
-    SAMPLE_OUTFITS
+function mapRowToOutfit(row: OutfitRow): Outfit {
+  const sortedItems = [...(row.outfit_items ?? [])].sort(
+    (a, b) => a.position - b.position
   );
+  return {
+    id: row.id,
+    name: row.name,
+    occasion: row.occasion,
+    isFavorite: row.is_favorite,
+    itemIds: sortedItems.map((entry) => entry.item_id),
+  };
+}
 
-  function addOutfit(outfit: OutfitInput) {
-    const newOutfit: Outfit = {
-      ...outfit,
-      id: Date.now().toString(),
-      isFavorite: outfit.isFavorite ?? false,
+export function OutfitsProvider({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
+
+  const [outfits, setOutfits] = useState<Outfit[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const refreshOutfits = useCallback(async () => {
+    if (!userId) {
+      setOutfits([]);
+      setError(null);
+      setIsLoading(false);
+      return;
+    }
+
+    setIsLoading(true);
+    setError(null);
+
+    try {
+      const { data, error: fetchError } = await supabase
+        .from("outfits")
+        .select(
+          "id, name, occasion, is_favorite, outfit_items(item_id, position)"
+        )
+        .eq("user_id", userId)
+        .order("created_at", { ascending: true });
+
+      if (fetchError) {
+        setError(fetchError.message);
+        return;
+      }
+
+      setOutfits(((data ?? []) as OutfitRow[]).map(mapRowToOutfit));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load outfits.");
+    } finally {
+      setIsLoading(false);
+    }
+  }, [userId]);
+
+  useEffect(() => {
+    void refreshOutfits();
+  }, [refreshOutfits]);
+
+  async function addOutfit(outfit: OutfitInput) {
+    if (!userId) {
+      throw new Error("You must be signed in to create outfits.");
+    }
+
+    const uniqueItemIds = Array.from(new Set(outfit.itemIds));
+
+    const { data, error: insertError } = await supabase
+      .from("outfits")
+      .insert({
+        user_id: userId,
+        name: outfit.name,
+        occasion: outfit.occasion,
+        is_favorite: outfit.isFavorite ?? false,
+      })
+      .select("id, name, occasion, is_favorite")
+      .single();
+
+    if (insertError) {
+      throw new Error(insertError.message);
+    }
+
+    if (uniqueItemIds.length > 0) {
+      const joinRows = uniqueItemIds.map((itemId, index) => ({
+        outfit_id: data.id,
+        item_id: itemId,
+        position: index,
+      }));
+
+      const { error: joinError } = await supabase
+        .from("outfit_items")
+        .insert(joinRows);
+
+      if (joinError) {
+        // Clean up the outfit row if linking pieces failed.
+        await supabase
+          .from("outfits")
+          .delete()
+          .eq("id", data.id)
+          .eq("user_id", userId);
+        throw new Error(joinError.message);
+      }
+    }
+
+    const created: Outfit = {
+      id: data.id,
+      name: data.name,
+      occasion: data.occasion,
+      isFavorite: data.is_favorite,
+      itemIds: uniqueItemIds,
     };
-    setOutfits((current) => [...current, newOutfit]);
+
+    setOutfits((current) => [...current, created]);
   }
 
-  function updateOutfit(id: string, updates: Partial<OutfitInput>) {
-    setOutfits((current) =>
-      current.map((outfit) =>
-        outfit.id === id ? { ...outfit, ...updates } : outfit
-      )
-    );
-  }
+  async function updateOutfit(id: string, updates: Partial<OutfitInput>) {
+    if (!userId) {
+      throw new Error("You must be signed in to update outfits.");
+    }
 
-  function deleteOutfit(id: string) {
-    setOutfits((current) => current.filter((outfit) => outfit.id !== id));
-  }
+    const dbUpdates: Record<string, unknown> = {};
+    if (updates.name !== undefined) dbUpdates.name = updates.name;
+    if (updates.occasion !== undefined) dbUpdates.occasion = updates.occasion;
+    if (updates.isFavorite !== undefined) {
+      dbUpdates.is_favorite = updates.isFavorite;
+    }
 
-  function toggleFavorite(id: string) {
+    let updatedName: string | undefined;
+    let updatedOccasion: string | undefined;
+    let updatedFavorite: boolean | undefined;
+
+    if (Object.keys(dbUpdates).length > 0) {
+      const { data, error: updateError } = await supabase
+        .from("outfits")
+        .update(dbUpdates)
+        .eq("id", id)
+        .eq("user_id", userId)
+        .select("id, name, occasion, is_favorite")
+        .single();
+
+      if (updateError) {
+        throw new Error(updateError.message);
+      }
+
+      updatedName = data.name;
+      updatedOccasion = data.occasion;
+      updatedFavorite = data.is_favorite;
+    }
+
+    let uniqueItemIds: string[] | undefined;
+    if (updates.itemIds !== undefined) {
+      uniqueItemIds = Array.from(new Set(updates.itemIds));
+
+      const { error: deleteJoinError } = await supabase
+        .from("outfit_items")
+        .delete()
+        .eq("outfit_id", id);
+
+      if (deleteJoinError) {
+        throw new Error(deleteJoinError.message);
+      }
+
+      if (uniqueItemIds.length > 0) {
+        const joinRows = uniqueItemIds.map((itemId, index) => ({
+          outfit_id: id,
+          item_id: itemId,
+          position: index,
+        }));
+
+        const { error: insertJoinError } = await supabase
+          .from("outfit_items")
+          .insert(joinRows);
+
+        if (insertJoinError) {
+          throw new Error(insertJoinError.message);
+        }
+      }
+    }
+
     setOutfits((current) =>
       current.map((outfit) =>
         outfit.id === id
-          ? { ...outfit, isFavorite: !outfit.isFavorite }
+          ? {
+              ...outfit,
+              name: updatedName ?? outfit.name,
+              occasion: updatedOccasion ?? outfit.occasion,
+              isFavorite: updatedFavorite ?? outfit.isFavorite,
+              itemIds: uniqueItemIds ?? outfit.itemIds,
+            }
           : outfit
       )
     );
   }
 
-  // Wait for saved data to load, so the screens never flash the sample outfits.
-  if (!loaded) return null;
+  async function deleteOutfit(id: string) {
+    if (!userId) {
+      throw new Error("You must be signed in to delete outfits.");
+    }
+
+    const { error: deleteError } = await supabase
+      .from("outfits")
+      .delete()
+      .eq("id", id)
+      .eq("user_id", userId);
+
+    if (deleteError) {
+      throw new Error(deleteError.message);
+    }
+
+    setOutfits((current) => current.filter((outfit) => outfit.id !== id));
+  }
+
+  async function toggleFavorite(id: string) {
+    if (!userId) return;
+
+    const target = outfits.find((outfit) => outfit.id === id);
+    if (!target) return;
+
+    const previousFavorite = Boolean(target.isFavorite);
+    const nextFavorite = !previousFavorite;
+
+    setOutfits((current) =>
+      current.map((outfit) =>
+        outfit.id === id ? { ...outfit, isFavorite: nextFavorite } : outfit
+      )
+    );
+
+    const { error: updateError } = await supabase
+      .from("outfits")
+      .update({ is_favorite: nextFavorite })
+      .eq("id", id)
+      .eq("user_id", userId);
+
+    if (updateError) {
+      setOutfits((current) =>
+        current.map((outfit) =>
+          outfit.id === id
+            ? { ...outfit, isFavorite: previousFavorite }
+            : outfit
+        )
+      );
+      Alert.alert("Could not update favorite", updateError.message);
+    }
+  }
 
   return (
     <OutfitsContext.Provider
-      value={{ outfits, addOutfit, updateOutfit, deleteOutfit, toggleFavorite }}
+      value={{
+        outfits,
+        isLoading,
+        error,
+        refreshOutfits,
+        addOutfit,
+        updateOutfit,
+        deleteOutfit,
+        toggleFavorite,
+      }}
     >
       {children}
     </OutfitsContext.Provider>

@@ -1,7 +1,7 @@
 
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { router } from "expo-router";
-import { useRef, useState } from "react";
+import { useRef, useState, type ComponentRef } from "react";
 import {
   ActivityIndicator,
   Platform,
@@ -21,6 +21,27 @@ import {
   useAvatarTransition,
 } from "@/transitions/AvatarTransition";
 
+function parseDob(value?: string | null): Date | null {
+  if (!value) return null;
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (dateOnly) {
+    const year = Number(dateOnly[1]);
+    const month = Number(dateOnly[2]) - 1;
+    const day = Number(dateOnly[3]);
+    return new Date(year, month, day);
+  }
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function formatDobForDb(date: Date | null): string | null {
+  if (!date) return null;
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 export default function EditProfileScreen() {
   const { colors } = useTheme();
   const { profile, setProfile } = useProfile();
@@ -31,11 +52,7 @@ export default function EditProfileScreen() {
 
   const [username, setUsername] = useState(profile.username ?? "");
   const [phone, setPhone] = useState(profile.phone ?? "");
-  const [dob, setDob] = useState<Date | null>(() => {
-    if (!profile.dob) return null;
-    const parsed = new Date(profile.dob);
-    return Number.isNaN(parsed.getTime()) ? null : parsed;
-  });
+  const [dob, setDob] = useState<Date | null>(() => parseDob(profile.dob));
   const [gender, setGender] = useState(profile.gender ?? "");
   const [bio, setBio] = useState(profile.bio ?? "");
   const [location, setLocation] = useState(profile.location ?? "");
@@ -45,7 +62,7 @@ export default function EditProfileScreen() {
   const [isSaving, setIsSaving] = useState(false);
   const [landed, setLanded] = useState(false);
 
-  const anchorRef = useRef<View>(null);
+  const anchorRef = useRef<ComponentRef<typeof View>>(null);
   const hasStarted = useRef(false);
 
   const initial = (name.trim()[0] ?? "?").toUpperCase();
@@ -85,24 +102,25 @@ export default function EditProfileScreen() {
       return;
     }
 
+    setError("");
     setIsSaving(true);
 
     try {
-      await new Promise((resolve) => setTimeout(resolve, 500));
-
-      setProfile({
+      await setProfile({
         ...profile,
         name: name.trim(),
         email: email.trim(),
         username: username.trim(),
         phone: phone.trim(),
-        dob: dob ? dob.toISOString() : null,
+        dob: formatDobForDb(dob),
         gender,
         location: location.trim(),
         bio: bio.trim(),
       });
 
       router.back();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save profile.");
     } finally {
       setIsSaving(false);
     }

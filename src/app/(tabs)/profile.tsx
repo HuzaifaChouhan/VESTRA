@@ -1,3 +1,4 @@
+import { useAuth } from "@/auth/AuthProvider";
 import { useOutfits } from "@/outfits/OutfitsProvider";
 import { useProfile } from "@/profile/ProfileProvider";
 import { useTabBarSpace } from "@/theme/layout";
@@ -6,8 +7,8 @@ import { AVATAR_SIZE, useAvatarTransition } from "@/transitions/AvatarTransition
 import { useWardrobe } from "@/wardrobe/WardrobeProvider";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import { useRef } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useRef, useState, type ComponentRef } from "react";
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 const MODES = [
   { value: "system", label: "System" },
@@ -53,17 +54,47 @@ function SettingsRow({ icon, label, isLast, onPress }: SettingsRowProps) {
 
 export default function ProfileScreen() {
   const { colors, mode, setMode } = useTheme();
+  const { signOut } = useAuth();
   const { profile } = useProfile();
   const { items } = useWardrobe();
   const { outfits } = useOutfits();
   const { setSource } = useAvatarTransition();
   const tabBarSpace = useTabBarSpace();
 
+  const [isSigningOut, setIsSigningOut] = useState(false);
+
   const favoritesCount = outfits.filter((outfit) => Boolean(outfit.isFavorite)).length;
 
-  const avatarRef = useRef<View>(null);
+  const avatarRef = useRef<ComponentRef<typeof View>>(null);
 
   const initial = (profile.name.trim()[0] ?? "?").toUpperCase();
+
+  async function performSignOut() {
+    if (isSigningOut) return;
+    setIsSigningOut(true);
+    try {
+      const result = await signOut();
+      if (result.error) {
+        Alert.alert("Could not log out", result.error);
+      }
+    } finally {
+      setIsSigningOut(false);
+    }
+  }
+
+  function confirmLogOut() {
+    if (Platform.OS === "web") {
+      if (window.confirm("Log out of Vestra?")) {
+        void performSignOut();
+      }
+      return;
+    }
+
+    Alert.alert("Log out", "Are you sure you want to log out?", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Log out", style: "destructive", onPress: () => void performSignOut() },
+    ]);
+  }
 
   function openEditProfile() {
     const avatar = avatarRef.current;
@@ -150,10 +181,13 @@ export default function ProfileScreen() {
       </View>
 
       <Pressable
-        onPress={() => Alert.alert("Log out", "Coming soon")}
+        onPress={confirmLogOut}
+        disabled={isSigningOut}
         style={styles.logout}
       >
-        <Text style={[styles.logoutText, { color: colors.danger }]}>Log out</Text>
+        <Text style={[styles.logoutText, { color: colors.danger }]}>
+          {isSigningOut ? "Logging out..." : "Log out"}
+        </Text>
       </Pressable>
     </ScrollView>
   );

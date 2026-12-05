@@ -6,8 +6,8 @@ import { useOutfits } from "@/outfits/OutfitsProvider";
 export default function CreateOutfitScreen() {
   const { addOutfit } = useOutfits();
 
-  function handleSave(values: OutfitFormValues) {
-    addOutfit(values);
+  async function handleSave(values: OutfitFormValues) {
+    await addOutfit(values);
     router.back();
   }
 

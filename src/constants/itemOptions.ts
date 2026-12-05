@@ -2,7 +2,7 @@ import type { Ionicons } from "@expo/vector-icons";
 import type * as ImagePicker from "expo-image-picker";
 import type { ComponentProps } from "react";
 
-import type { Category } from "@/data/sampleItems";
+import type { Category } from "@/constants/wardrobe";
 
 export type ColorSwatch = {
   name: string;

@@ -6,8 +6,8 @@ import { useWardrobe } from "@/wardrobe/WardrobeProvider";
 export default function AddItemScreen() {
   const { addItem } = useWardrobe();
 
-  function handleSave(values: ItemFormValues) {
-    addItem(values);
+  async function handleSave(values: ItemFormValues) {
+    await addItem(values);
     router.back();
   }
 

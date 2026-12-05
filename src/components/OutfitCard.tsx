@@ -3,7 +3,7 @@ import { router } from "expo-router";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { CATEGORY_ICONS } from "@/constants/itemOptions";
-import type { Outfit } from "@/data/sampleOutfits";
+import type { Outfit } from "@/constants/wardrobe";
 import { useOutfits } from "@/outfits/OutfitsProvider";
 import { useTheme } from "@/theme/ThemeProvider";
 import { useWardrobe } from "@/wardrobe/WardrobeProvider";

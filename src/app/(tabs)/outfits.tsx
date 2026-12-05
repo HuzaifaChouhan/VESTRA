@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   FlatList,
   Pressable,
@@ -25,7 +26,7 @@ export default function OutfitsScreen() {
   const { colors } = useTheme();
   const tabBarSpace = useTabBarSpace();
   const { width: screenWidth } = useWindowDimensions();
-  const { outfits } = useOutfits();
+  const { outfits, isLoading, error, refreshOutfits } = useOutfits();
 
   const [occasion, setOccasion] = useState("All");
 
@@ -140,23 +141,50 @@ export default function OutfitsScreen() {
           </FadeInUp>
         )}
         ListEmptyComponent={
-          <View style={styles.empty}>
-            <Ionicons
-              name={activeOccasion === FAVORITES_FILTER ? "heart-outline" : "albums-outline"}
-              size={40}
-              color={colors.textMuted}
-            />
-            <Text style={[styles.emptyTitle, { color: colors.text }]}>
-              {activeOccasion === FAVORITES_FILTER
-                ? "No favorite outfits yet"
-                : "No outfits yet"}
-            </Text>
-            <Text style={[styles.emptyText, { color: colors.textMuted }]}>
-              {activeOccasion === FAVORITES_FILTER
-                ? "Tap the heart on any outfit to save it here."
-                : "Outfits you create will show up here."}
-            </Text>
-          </View>
+          isLoading ? (
+            <View style={styles.empty}>
+              <ActivityIndicator color={colors.primary} />
+              <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+                Loading your outfits...
+              </Text>
+            </View>
+          ) : error ? (
+            <View style={styles.empty}>
+              <Ionicons name="cloud-offline-outline" size={40} color={colors.danger} />
+              <Text style={[styles.emptyTitle, { color: colors.text }]}>
+                Could not load outfits
+              </Text>
+              <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+                {error}
+              </Text>
+              <Pressable
+                onPress={() => void refreshOutfits()}
+                style={[styles.retryButton, { backgroundColor: colors.primary }]}
+              >
+                <Text style={[styles.retryText, { color: colors.onPrimary }]}>
+                  Retry
+                </Text>
+              </Pressable>
+            </View>
+          ) : (
+            <View style={styles.empty}>
+              <Ionicons
+                name={activeOccasion === FAVORITES_FILTER ? "heart-outline" : "albums-outline"}
+                size={40}
+                color={colors.textMuted}
+              />
+              <Text style={[styles.emptyTitle, { color: colors.text }]}>
+                {activeOccasion === FAVORITES_FILTER
+                  ? "No favorite outfits yet"
+                  : "No outfits yet"}
+              </Text>
+              <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+                {activeOccasion === FAVORITES_FILTER
+                  ? "Tap the heart on any outfit to save it here."
+                  : "Outfits you create will show up here."}
+              </Text>
+            </View>
+          )
         }
       />
     </View>
@@ -205,7 +233,14 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 13, fontWeight: "600" },
   count: { fontSize: 12, marginBottom: 4 },
   row: { gap: GAP, marginBottom: GAP },
-  empty: { alignItems: "center", paddingTop: 60, gap: 6 },
+  empty: { alignItems: "center", paddingTop: 60, gap: 6, paddingHorizontal: 24 },
   emptyTitle: { fontSize: 16, fontWeight: "700" },
-  emptyText: { fontSize: 13 },
+  emptyText: { fontSize: 13, textAlign: "center" },
+  retryButton: {
+    marginTop: 8,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 12,
+  },
+  retryText: { fontSize: 14, fontWeight: "700" },
 });

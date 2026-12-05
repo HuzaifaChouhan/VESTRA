@@ -6,6 +6,7 @@ import {
     useMemo,
     useRef,
     useState,
+    type ComponentRef,
     type ReactNode,
 } from "react";
 import { Animated, Easing, StyleSheet, Text, View } from "react-native";
@@ -101,7 +102,7 @@ function FlyingAvatar({
 
 export function AvatarTransitionProvider({ children }: { children: ReactNode }) {
     const { colors } = useTheme();
-  const rootRef = useRef<View>(null);
+  const rootRef = useRef<ComponentRef<typeof View>>(null);
   const sourceRef = useRef<Point | null>(null);
   const landedRef = useRef<(() => void) | null>(null);
   const [flight, setFlight] = useState<Flight | null>(null);

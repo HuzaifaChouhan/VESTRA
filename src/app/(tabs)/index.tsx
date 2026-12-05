@@ -1,5 +1,13 @@
 import { router } from "expo-router";
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 
 import { FadeInUp } from "@/components/FadeInUp";
 import { ItemCard } from "@/components/ItemCard";
@@ -26,10 +34,10 @@ export default function HomeScreen() {
   const { colors } = useTheme();
   const { profile } = useProfile();
   const tabBarSpace = useTabBarSpace();
-  const { items } = useWardrobe();
-  const { outfits } = useOutfits();
+  const { items, isLoading: itemsLoading, error: itemsError, refreshItems } = useWardrobe();
+  const { outfits, isLoading: outfitsLoading, error: outfitsError, refreshOutfits } = useOutfits();
 
-  // Newest first. Real "date added" will come with the database.
+  // Newest first.
   const recentItems = [...items].reverse().slice(0, 6);
   const recentOutfits = [...outfits].reverse().slice(0, 4);
 
@@ -49,14 +57,50 @@ export default function HomeScreen() {
           title="Recently added"
           onSeeAll={() => router.navigate("/wardrobe")}
         />
-        <FlatList
-          horizontal
-          data={recentItems}
-          keyExtractor={(item) => item.id}
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.hList}
-          renderItem={({ item }) => <ItemCard item={item} width={150} />}
-        />
+        {itemsLoading && recentItems.length === 0 ? (
+          <View style={styles.loadingRow}>
+            <ActivityIndicator color={colors.primary} />
+          </View>
+        ) : itemsError && recentItems.length === 0 ? (
+          <Pressable
+            onPress={() => void refreshItems()}
+            style={[
+              styles.emptyCard,
+              { backgroundColor: colors.surface, borderColor: colors.danger },
+            ]}
+          >
+            <Text style={[styles.emptyTitle, { color: colors.text }]}>
+              Could not load wardrobe
+            </Text>
+            <Text style={[styles.emptySub, { color: colors.textMuted }]}>
+              {itemsError} · Tap to retry
+            </Text>
+          </Pressable>
+        ) : recentItems.length > 0 ? (
+          <FlatList
+            horizontal
+            data={recentItems}
+            keyExtractor={(item) => item.id}
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.hList}
+            renderItem={({ item }) => <ItemCard item={item} width={150} />}
+          />
+        ) : (
+          <Pressable
+            onPress={() => router.push("/add-item")}
+            style={[
+              styles.emptyCard,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[styles.emptyTitle, { color: colors.text }]}>
+              Your wardrobe is empty
+            </Text>
+            <Text style={[styles.emptySub, { color: colors.textMuted }]}>
+              Tap to add your first piece of clothing
+            </Text>
+          </Pressable>
+        )}
       </FadeInUp>
 
       <FadeInUp delay={200}>
@@ -64,7 +108,26 @@ export default function HomeScreen() {
           title="Recent outfits"
           onSeeAll={() => router.navigate("/outfits")}
         />
-        {recentOutfits.length > 0 ? (
+        {outfitsLoading && recentOutfits.length === 0 ? (
+          <View style={styles.loadingRow}>
+            <ActivityIndicator color={colors.primary} />
+          </View>
+        ) : outfitsError && recentOutfits.length === 0 ? (
+          <Pressable
+            onPress={() => void refreshOutfits()}
+            style={[
+              styles.emptyCard,
+              { backgroundColor: colors.surface, borderColor: colors.danger },
+            ]}
+          >
+            <Text style={[styles.emptyTitle, { color: colors.text }]}>
+              Could not load outfits
+            </Text>
+            <Text style={[styles.emptySub, { color: colors.textMuted }]}>
+              {outfitsError} · Tap to retry
+            </Text>
+          </Pressable>
+        ) : recentOutfits.length > 0 ? (
           <FlatList
             horizontal
             data={recentOutfits}
@@ -108,6 +171,7 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 18, fontWeight: "700" },
   seeAll: { fontSize: 13, fontWeight: "600" },
   hList: { paddingHorizontal: 16, gap: 12 },
+  loadingRow: { height: 120, alignItems: "center", justifyContent: "center" },
   emptyCard: {
     marginHorizontal: 16,
     borderWidth: 1,

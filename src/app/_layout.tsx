@@ -1,3 +1,5 @@
+import { AuthProvider, useAuth } from "@/auth/AuthProvider";
+import { isSupabaseConfigured } from "@/lib/supabase";
 import { OutfitsProvider } from "@/outfits/OutfitsProvider";
 import { ProfileProvider } from "@/profile/ProfileProvider";
 import { ThemeProvider, useTheme } from "@/theme/ThemeProvider";
@@ -9,9 +11,39 @@ import {
   DefaultTheme,
   ThemeProvider as NavigationThemeProvider,
 } from "expo-router/react-navigation";
+import { StyleSheet, Text, View } from "react-native";
 
 function RootStack() {
   const { colors, isDark } = useTheme();
+  const { session, isLoading } = useAuth();
+
+  if (!isSupabaseConfigured) {
+    return (
+      <View style={[styles.setupContainer, { backgroundColor: colors.background }]}>
+        <View
+          style={[
+            styles.setupCard,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          <Text style={[styles.setupTitle, { color: colors.text }]}>
+            Supabase setup needed
+          </Text>
+          <Text style={[styles.setupText, { color: colors.textMuted }]}>
+            Create a .env file in the Vestra folder (copied from .env.example) with
+            EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY, then restart
+            Expo with npx expo start -c.
+          </Text>
+        </View>
+      </View>
+    );
+  }
+
+  if (isLoading) {
+    return <View style={{ flex: 1, backgroundColor: colors.background }} />;
+  }
+
+  const isSignedIn = Boolean(session);
 
   const base = isDark ? DarkTheme : DefaultTheme;
   const navigationTheme = {
@@ -36,30 +68,38 @@ function RootStack() {
           contentStyle: { backgroundColor: colors.background },
         }}
       >
-        <Stack.Screen
-          name="add-item"
-          options={{ headerShown: true, title: "Add item" }}
-        />
-        <Stack.Screen
-          name="item/[id]"
-          options={{ headerShown: true, title: "Item" }}
-        />
-        <Stack.Screen
-          name="create-outfit"
-          options={{ headerShown: true, title: "Create outfit" }}
-        />
-        <Stack.Screen
-          name="outfit/[id]"
-          options={{ headerShown: true, title: "Outfit" }}
-        />
-        <Stack.Screen
-          name="edit-profile"
-          options={{
-            headerShown: true,
-            title: "Edit profile",
-            animation: "fade",
-          }}
-        />
+        <Stack.Protected guard={isSignedIn} redirectTo="/login">
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen
+            name="add-item"
+            options={{ headerShown: true, title: "Add item" }}
+          />
+          <Stack.Screen
+            name="item/[id]"
+            options={{ headerShown: true, title: "Item" }}
+          />
+          <Stack.Screen
+            name="create-outfit"
+            options={{ headerShown: true, title: "Create outfit" }}
+          />
+          <Stack.Screen
+            name="outfit/[id]"
+            options={{ headerShown: true, title: "Outfit" }}
+          />
+          <Stack.Screen
+            name="edit-profile"
+            options={{
+              headerShown: true,
+              title: "Edit profile",
+              animation: "fade",
+            }}
+          />
+        </Stack.Protected>
+
+        <Stack.Protected guard={!isSignedIn} redirectTo="/">
+          <Stack.Screen name="login" />
+          <Stack.Screen name="signup" />
+        </Stack.Protected>
       </Stack>
     </NavigationThemeProvider>
   );
@@ -68,15 +108,39 @@ function RootStack() {
 export default function RootLayout() {
   return (
     <ThemeProvider>
-      <ProfileProvider>
-        <WardrobeProvider>
-          <OutfitsProvider>
-            <AvatarTransitionProvider>
-              <RootStack />
-            </AvatarTransitionProvider>
-          </OutfitsProvider>
-        </WardrobeProvider>
-      </ProfileProvider>
+      <AuthProvider>
+        <ProfileProvider>
+          <WardrobeProvider>
+            <OutfitsProvider>
+              <AvatarTransitionProvider>
+                <RootStack />
+              </AvatarTransitionProvider>
+            </OutfitsProvider>
+          </WardrobeProvider>
+        </ProfileProvider>
+      </AuthProvider>
     </ThemeProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  setupContainer: {
+    flex: 1,
+    justifyContent: "center",
+    padding: 24,
+  },
+  setupCard: {
+    borderWidth: 1,
+    borderRadius: 18,
+    padding: 20,
+    gap: 10,
+  },
+  setupTitle: {
+    fontSize: 20,
+    fontWeight: "700",
+  },
+  setupText: {
+    fontSize: 14,
+    lineHeight: 21,
+  },
+});

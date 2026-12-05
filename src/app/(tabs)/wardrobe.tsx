@@ -1,6 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
+import { router } from "expo-router";
 import { useMemo, useState } from "react";
 import {
+  ActivityIndicator,
   FlatList,
   Pressable,
   StyleSheet,
@@ -12,7 +14,7 @@ import {
 
 import { FadeInUp } from "@/components/FadeInUp";
 import { ItemCard } from "@/components/ItemCard";
-import { CATEGORIES, type Category } from "@/data/sampleItems";
+import { CATEGORIES, type Category } from "@/constants/wardrobe";
 import { useTabBarSpace } from "@/theme/layout";
 import { useTheme } from "@/theme/ThemeProvider";
 import { useWardrobe } from "@/wardrobe/WardrobeProvider";
@@ -25,7 +27,7 @@ export default function WardrobeScreen() {
   const { colors } = useTheme();
   const tabBarSpace = useTabBarSpace();
   const { width: screenWidth } = useWindowDimensions();
-  const { items } = useWardrobe();
+  const { items, isLoading, error, refreshItems } = useWardrobe();
 
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<Category | "All">("All");
@@ -128,15 +130,60 @@ export default function WardrobeScreen() {
           </FadeInUp>
         )}
         ListEmptyComponent={
-          <View style={styles.empty}>
-            <Ionicons name="shirt-outline" size={40} color={colors.textMuted} />
-            <Text style={[styles.emptyTitle, { color: colors.text }]}>
-              Nothing found
-            </Text>
-            <Text style={[styles.emptyText, { color: colors.textMuted }]}>
-              Try a different search or category.
-            </Text>
-          </View>
+          isLoading ? (
+            <View style={styles.empty}>
+              <ActivityIndicator color={colors.primary} />
+              <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+                Loading your wardrobe...
+              </Text>
+            </View>
+          ) : error ? (
+            <View style={styles.empty}>
+              <Ionicons name="cloud-offline-outline" size={40} color={colors.danger} />
+              <Text style={[styles.emptyTitle, { color: colors.text }]}>
+                Could not load wardrobe
+              </Text>
+              <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+                {error}
+              </Text>
+              <Pressable
+                onPress={() => void refreshItems()}
+                style={[styles.retryButton, { backgroundColor: colors.primary }]}
+              >
+                <Text style={[styles.retryText, { color: colors.onPrimary }]}>
+                  Retry
+                </Text>
+              </Pressable>
+            </View>
+          ) : items.length === 0 ? (
+            <View style={styles.empty}>
+              <Ionicons name="shirt-outline" size={40} color={colors.textMuted} />
+              <Text style={[styles.emptyTitle, { color: colors.text }]}>
+                Your wardrobe is empty
+              </Text>
+              <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+                Add your first piece of clothing to get started.
+              </Text>
+              <Pressable
+                onPress={() => router.push("/add-item")}
+                style={[styles.retryButton, { backgroundColor: colors.primary }]}
+              >
+                <Text style={[styles.retryText, { color: colors.onPrimary }]}>
+                  Add item
+                </Text>
+              </Pressable>
+            </View>
+          ) : (
+            <View style={styles.empty}>
+              <Ionicons name="shirt-outline" size={40} color={colors.textMuted} />
+              <Text style={[styles.emptyTitle, { color: colors.text }]}>
+                Nothing found
+              </Text>
+              <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+                Try a different search or category.
+              </Text>
+            </View>
+          )
         }
       />
     </View>
@@ -167,7 +214,14 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 13, fontWeight: "600" },
   count: { fontSize: 12, marginBottom: 4 },
   row: { gap: GAP, marginBottom: GAP },
-  empty: { alignItems: "center", paddingTop: 60, gap: 6 },
+  empty: { alignItems: "center", paddingTop: 60, gap: 6, paddingHorizontal: 24 },
   emptyTitle: { fontSize: 16, fontWeight: "700" },
-  emptyText: { fontSize: 13 },
+  emptyText: { fontSize: 13, textAlign: "center" },
+  retryButton: {
+    marginTop: 8,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 12,
+  },
+  retryText: { fontSize: 14, fontWeight: "700" },
 });

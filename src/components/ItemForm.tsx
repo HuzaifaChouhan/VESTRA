@@ -2,9 +2,9 @@ import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   Image,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -18,7 +18,7 @@ import {
   SWATCHES,
   type ColorSwatch,
 } from "@/constants/itemOptions";
-import { CATEGORIES, type Category, type WardrobeItem } from "@/data/sampleItems";
+import { CATEGORIES, type Category, type WardrobeItem } from "@/constants/wardrobe";
 import { useTheme } from "@/theme/ThemeProvider";
 
 export type ItemFormValues = Omit<WardrobeItem, "id">;
@@ -26,44 +26,13 @@ export type ItemFormValues = Omit<WardrobeItem, "id">;
 type ItemFormProps = {
   initialItem?: WardrobeItem;
   submitLabel: string;
-  onSubmit: (values: ItemFormValues) => void;
+  onSubmit: (values: ItemFormValues) => void | Promise<void>;
   onCancel?: () => void;
 };
 
 function getInitialSwatch(initialItem?: WardrobeItem): ColorSwatch {
   if (!initialItem) return SWATCHES[0];
   return { name: initialItem.colorName, hex: initialItem.color };
-}
-
-async function persistPickedImageUri(uri: string): Promise<string> {
-  if (Platform.OS !== "web" || !uri.startsWith("blob:")) {
-    return uri;
-  }
-
-  // Browser blob URLs expire on reload, so store a compact JPEG data URL instead.
-  return await new Promise<string>((resolve) => {
-    const img = new window.Image();
-    img.onload = () => {
-      try {
-        const maxSize = 800;
-        const scale = Math.min(1, maxSize / Math.max(img.width || 1, img.height || 1));
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.max(1, Math.round(img.width * scale));
-        canvas.height = Math.max(1, Math.round(img.height * scale));
-        const ctx = canvas.getContext("2d");
-        if (!ctx) {
-          resolve(uri);
-          return;
-        }
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL("image/jpeg", 0.72));
-      } catch {
-        resolve(uri);
-      }
-    };
-    img.onerror = () => resolve(uri);
-    img.src = uri;
-  });
 }
 
 export function ItemForm({ initialItem, submitLabel, onSubmit, onCancel }: ItemFormProps) {
@@ -74,16 +43,17 @@ export function ItemForm({ initialItem, submitLabel, onSubmit, onCancel }: ItemF
   const [category, setCategory] = useState<Category>(initialItem?.category ?? "Tops");
   const [swatch, setSwatch] = useState<ColorSwatch>(() => getInitialSwatch(initialItem));
   const [error, setError] = useState("");
+  const [submitError, setSubmitError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  async function applyPickerResult(result: ImagePicker.ImagePickerResult) {
+  function applyPickerResult(result: ImagePicker.ImagePickerResult) {
     if (result.canceled || !result.assets?.[0]?.uri) return;
-    const persistedUri = await persistPickedImageUri(result.assets[0].uri);
-    setImageUri(persistedUri);
+    setImageUri(result.assets[0].uri);
   }
 
   async function pickFromGallery() {
     const result = await ImagePicker.launchImageLibraryAsync(ITEM_IMAGE_PICKER_OPTIONS);
-    await applyPickerResult(result);
+    applyPickerResult(result);
   }
 
   async function takePhoto() {
@@ -93,21 +63,33 @@ export function ItemForm({ initialItem, submitLabel, onSubmit, onCancel }: ItemF
       return;
     }
     const result = await ImagePicker.launchCameraAsync(ITEM_IMAGE_PICKER_OPTIONS);
-    await applyPickerResult(result);
+    applyPickerResult(result);
   }
 
-  function handleSubmit() {
+  async function handleSubmit() {
+    if (isSubmitting) return;
     if (name.trim() === "") {
       setError("Give this item a name.");
       return;
     }
-    onSubmit({
-      name: name.trim(),
-      category,
-      color: swatch.hex,
-      colorName: swatch.name,
-      imageUri: imageUri ?? undefined,
-    });
+
+    setSubmitError("");
+    setIsSubmitting(true);
+    try {
+      await onSubmit({
+        name: name.trim(),
+        category,
+        color: swatch.hex,
+        colorName: swatch.name,
+        imageUri: imageUri ?? undefined,
+      });
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error ? err.message : "Could not save item."
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   return (
@@ -235,22 +217,36 @@ export function ItemForm({ initialItem, submitLabel, onSubmit, onCancel }: ItemF
         })}
       </View>
 
+      {submitError !== "" && (
+        <Text style={[styles.submitError, { color: colors.danger }]}>
+          {submitError}
+        </Text>
+      )}
+
       {/* Actions */}
       <View style={styles.actions}>
         <Pressable
           onPress={handleSubmit}
+          disabled={isSubmitting}
           style={({ pressed }) => [
             styles.save,
             { backgroundColor: colors.primary },
             pressed && styles.pressed,
           ]}
         >
-          <Text style={[styles.saveText, { color: colors.onPrimary }]}>{submitLabel}</Text>
+          {isSubmitting ? (
+            <ActivityIndicator color={colors.onPrimary} />
+          ) : (
+            <Text style={[styles.saveText, { color: colors.onPrimary }]}>
+              {submitLabel}
+            </Text>
+          )}
         </Pressable>
 
         {onCancel && (
           <Pressable
             onPress={onCancel}
+            disabled={isSubmitting}
             style={({ pressed }) => [
               styles.cancel,
               { backgroundColor: colors.surface, borderColor: colors.border },
@@ -309,6 +305,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   error: { fontSize: 12, marginTop: 6 },
+  submitError: { fontSize: 13, fontWeight: "600", marginTop: 18 },
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   chip: {
     borderWidth: 1,

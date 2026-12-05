@@ -1,7 +1,9 @@
+import { useOutfits } from "@/outfits/OutfitsProvider";
 import { useProfile } from "@/profile/ProfileProvider";
 import { useTabBarSpace } from "@/theme/layout";
 import { useTheme } from "@/theme/ThemeProvider";
 import { AVATAR_SIZE, useAvatarTransition } from "@/transitions/AvatarTransition";
+import { useWardrobe } from "@/wardrobe/WardrobeProvider";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useRef } from "react";
@@ -52,8 +54,12 @@ function SettingsRow({ icon, label, isLast, onPress }: SettingsRowProps) {
 export default function ProfileScreen() {
   const { colors, mode, setMode } = useTheme();
   const { profile } = useProfile();
+  const { items } = useWardrobe();
+  const { outfits } = useOutfits();
   const { setSource } = useAvatarTransition();
   const tabBarSpace = useTabBarSpace();
+
+  const favoritesCount = outfits.filter((outfit) => Boolean(outfit.isFavorite)).length;
 
   const avatarRef = useRef<View>(null);
 
@@ -97,9 +103,9 @@ export default function ProfileScreen() {
           { backgroundColor: colors.surface, borderColor: colors.border },
         ]}
       >
-        <Stat value="24" label="Items" />
-        <Stat value="8" label="Outfits" />
-        <Stat value="5" label="Favorites" />
+        <Stat value={String(items.length)} label="Items" />
+        <Stat value={String(outfits.length)} label="Outfits" />
+        <Stat value={String(favoritesCount)} label="Favorites" />
       </View>
 
       <View style={styles.section}>

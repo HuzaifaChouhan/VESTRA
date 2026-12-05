@@ -4,7 +4,7 @@ import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from "react-n
 import { FadeInUp } from "@/components/FadeInUp";
 import { ItemCard } from "@/components/ItemCard";
 import { OutfitCard } from "@/components/OutfitCard";
-import { SAMPLE_OUTFITS } from "@/data/sampleOutfits";
+import { useOutfits } from "@/outfits/OutfitsProvider";
 import { useProfile } from "@/profile/ProfileProvider";
 import { useTabBarSpace } from "@/theme/layout";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -27,10 +27,11 @@ export default function HomeScreen() {
   const { profile } = useProfile();
   const tabBarSpace = useTabBarSpace();
   const { items } = useWardrobe();
+  const { outfits } = useOutfits();
 
   // Newest first. Real "date added" will come with the database.
   const recentItems = [...items].reverse().slice(0, 6);
-  const recentOutfits = [...SAMPLE_OUTFITS].reverse().slice(0, 4);
+  const recentOutfits = [...outfits].reverse().slice(0, 4);
 
   return (
     <ScrollView
@@ -63,14 +64,31 @@ export default function HomeScreen() {
           title="Recent outfits"
           onSeeAll={() => router.navigate("/outfits")}
         />
-        <FlatList
-          horizontal
-          data={recentOutfits}
-          keyExtractor={(outfit) => outfit.id}
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.hList}
-          renderItem={({ item }) => <OutfitCard outfit={item} width={230} />}
-        />
+        {recentOutfits.length > 0 ? (
+          <FlatList
+            horizontal
+            data={recentOutfits}
+            keyExtractor={(outfit) => outfit.id}
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.hList}
+            renderItem={({ item }) => <OutfitCard outfit={item} width={230} />}
+          />
+        ) : (
+          <Pressable
+            onPress={() => router.push("/create-outfit")}
+            style={[
+              styles.emptyCard,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[styles.emptyTitle, { color: colors.text }]}>
+              No outfits yet
+            </Text>
+            <Text style={[styles.emptySub, { color: colors.textMuted }]}>
+              Tap to create your first outfit from your wardrobe
+            </Text>
+          </Pressable>
+        )}
       </FadeInUp>
     </ScrollView>
   );
@@ -90,4 +108,13 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 18, fontWeight: "700" },
   seeAll: { fontSize: 13, fontWeight: "600" },
   hList: { paddingHorizontal: 16, gap: 12 },
+  emptyCard: {
+    marginHorizontal: 16,
+    borderWidth: 1,
+    borderRadius: 18,
+    padding: 16,
+    gap: 4,
+  },
+  emptyTitle: { fontSize: 15, fontWeight: "700" },
+  emptySub: { fontSize: 13 },
 });

@@ -1,25 +1,40 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Image, StyleSheet, Text, View } from "react-native";
+import { router } from "expo-router";
+import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 
-import type { Category, WardrobeItem } from "@/data/sampleItems";
+import { CATEGORY_ICONS } from "@/constants/itemOptions";
+import type { WardrobeItem } from "@/data/sampleItems";
 import { useTheme } from "@/theme/ThemeProvider";
 
-const CATEGORY_ICONS: Record<Category, React.ComponentProps<typeof Ionicons>["name"]> = {
-  Tops: "shirt-outline",
-  Bottoms: "swap-vertical-outline",
-  Outerwear: "snow-outline",
-  Shoes: "footsteps-outline",
-  Accessories: "bag-handle-outline",
+type ItemCardProps = {
+  item: WardrobeItem;
+  width: number;
+  onPress?: () => void;
 };
 
-export function ItemCard({ item, width }: { item: WardrobeItem; width: number }) {
+export function ItemCard({ item, width, onPress }: ItemCardProps) {
   const { colors } = useTheme();
 
+  function handlePress() {
+    if (onPress) {
+      onPress();
+      return;
+    }
+    router.push({
+      pathname: "/item/[id]",
+      params: { id: item.id },
+    });
+  }
+
   return (
-    <View
-      style={[
+    <Pressable
+      onPress={handlePress}
+      accessibilityRole="button"
+      accessibilityLabel={`${item.name}, ${item.category}, ${item.colorName}`}
+      style={({ pressed }) => [
         styles.card,
         { width, backgroundColor: colors.surface, borderColor: colors.border },
+        pressed && styles.pressed,
       ]}
     >
       <View style={[styles.tile, { backgroundColor: item.color }]}>
@@ -45,7 +60,7 @@ export function ItemCard({ item, width }: { item: WardrobeItem; width: number })
           {item.category} · {item.colorName}
         </Text>
       </View>
-    </View>
+    </Pressable>
   );
 }
 
@@ -54,6 +69,10 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     borderWidth: 1,
     overflow: "hidden",
+  },
+  pressed: {
+    opacity: 0.85,
+    transform: [{ scale: 0.98 }],
   },
   tile: {
     height: 140,

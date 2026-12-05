@@ -6,6 +6,8 @@ import { usePersistedState } from "@/storage/usePersistedState";
 type WardrobeContextValue = {
   items: WardrobeItem[];
   addItem: (item: Omit<WardrobeItem, "id">) => void;
+  updateItem: (id: string, updates: Partial<Omit<WardrobeItem, "id">>) => void;
+  deleteItem: (id: string) => void;
 };
 
 const WardrobeContext = createContext<WardrobeContextValue | null>(null);
@@ -21,11 +23,21 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
     setItems((current) => [...current, newItem]);
   }
 
+  function updateItem(id: string, updates: Partial<Omit<WardrobeItem, "id">>) {
+    setItems((current) =>
+      current.map((item) => (item.id === id ? { ...item, ...updates } : item))
+    );
+  }
+
+  function deleteItem(id: string) {
+    setItems((current) => current.filter((item) => item.id !== id));
+  }
+
   // Wait for saved data to load, so the screens never flash the sample items.
   if (!loaded) return null;
 
   return (
-    <WardrobeContext.Provider value={{ items, addItem }}>
+    <WardrobeContext.Provider value={{ items, addItem, updateItem, deleteItem }}>
       {children}
     </WardrobeContext.Provider>
   );

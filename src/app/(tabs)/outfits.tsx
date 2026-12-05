@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import { router } from "expo-router";
 import { useMemo, useState } from "react";
 import {
   Alert,
@@ -12,38 +13,57 @@ import {
 
 import { FadeInUp } from "@/components/FadeInUp";
 import { OutfitCard } from "@/components/OutfitCard";
-import { SAMPLE_OUTFITS } from "@/data/sampleOutfits";
+import { useOutfits } from "@/outfits/OutfitsProvider";
 import { useTabBarSpace } from "@/theme/layout";
 import { useTheme } from "@/theme/ThemeProvider";
 
 const PADDING = 16;
 const GAP = 12;
+const FAVORITES_FILTER = "Favorites";
 
 export default function OutfitsScreen() {
   const { colors } = useTheme();
   const tabBarSpace = useTabBarSpace();
   const { width: screenWidth } = useWindowDimensions();
+  const { outfits } = useOutfits();
 
   const [occasion, setOccasion] = useState("All");
 
   const cardWidth = (screenWidth - PADDING * 2 - GAP) / 2;
 
   // Build the chip list from the data, so new occasions appear automatically.
-  const occasions = useMemo(
-    () => ["All", ...Array.from(new Set(SAMPLE_OUTFITS.map((o) => o.occasion)))],
-    []
-  );
+  const occasions = useMemo(() => {
+    const unique = Array.from(new Set(outfits.map((o) => o.occasion)));
+    return ["All", FAVORITES_FILTER, ...unique.filter((o) => o !== FAVORITES_FILTER)];
+  }, [outfits]);
 
-  const visibleOutfits = useMemo(
-    () =>
-      occasion === "All"
-        ? SAMPLE_OUTFITS
-        : SAMPLE_OUTFITS.filter((o) => o.occasion === occasion),
-    [occasion]
-  );
+  const activeOccasion = occasions.includes(occasion) ? occasion : "All";
+
+  const visibleOutfits = useMemo(() => {
+    if (activeOccasion === "All") return outfits;
+    if (activeOccasion === FAVORITES_FILTER) {
+      return outfits.filter((o) => Boolean(o.isFavorite));
+    }
+    return outfits.filter((o) => o.occasion === activeOccasion);
+  }, [outfits, activeOccasion]);
 
   const header = (
     <View style={styles.header}>
+      <Pressable
+        onPress={() => router.push("/create-outfit")}
+        accessibilityRole="button"
+        style={({ pressed }) => [
+          styles.createButton,
+          { backgroundColor: colors.primary },
+          pressed && styles.pressed,
+        ]}
+      >
+        <Ionicons name="add-circle-outline" size={20} color={colors.onPrimary} />
+        <Text style={[styles.createButtonText, { color: colors.onPrimary }]}>
+          Create outfit
+        </Text>
+      </Pressable>
+
       <Pressable
         onPress={() => Alert.alert("Coming soon", "AI outfit suggestions will live here.")}
         style={({ pressed }) => [
@@ -73,7 +93,7 @@ export default function OutfitsScreen() {
         keyExtractor={(o) => o}
         contentContainerStyle={styles.chips}
         renderItem={({ item: o }) => {
-          const active = o === occasion;
+          const active = o === activeOccasion;
           return (
             <Pressable
               onPress={() => setOccasion(o)}
@@ -121,12 +141,20 @@ export default function OutfitsScreen() {
         )}
         ListEmptyComponent={
           <View style={styles.empty}>
-            <Ionicons name="albums-outline" size={40} color={colors.textMuted} />
+            <Ionicons
+              name={activeOccasion === FAVORITES_FILTER ? "heart-outline" : "albums-outline"}
+              size={40}
+              color={colors.textMuted}
+            />
             <Text style={[styles.emptyTitle, { color: colors.text }]}>
-              No outfits yet
+              {activeOccasion === FAVORITES_FILTER
+                ? "No favorite outfits yet"
+                : "No outfits yet"}
             </Text>
             <Text style={[styles.emptyText, { color: colors.textMuted }]}>
-              Outfits you create will show up here.
+              {activeOccasion === FAVORITES_FILTER
+                ? "Tap the heart on any outfit to save it here."
+                : "Outfits you create will show up here."}
             </Text>
           </View>
         }
@@ -139,6 +167,15 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   content: { paddingHorizontal: PADDING },
   header: { paddingTop: 12, gap: 12, marginBottom: 4 },
+  createButton: {
+    height: 48,
+    borderRadius: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  createButtonText: { fontSize: 15, fontWeight: "700" },
   aiCard: {
     flexDirection: "row",
     alignItems: "center",

@@ -29,12 +29,16 @@ export default function EditProfileScreen() {
   const [name, setName] = useState(profile.name);
   const [email, setEmail] = useState(profile.email);
 
-  const [username, setUsername] = useState("");
-  const [phone, setPhone] = useState("");
-  const [dob, setDob] = useState<Date | null>(null);
-  const [gender, setGender] = useState("");
-  const [bio, setBio] = useState("");
-  const [location, setLocation] = useState("");
+  const [username, setUsername] = useState(profile.username ?? "");
+  const [phone, setPhone] = useState(profile.phone ?? "");
+  const [dob, setDob] = useState<Date | null>(() => {
+    if (!profile.dob) return null;
+    const parsed = new Date(profile.dob);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  });
+  const [gender, setGender] = useState(profile.gender ?? "");
+  const [bio, setBio] = useState(profile.bio ?? "");
+  const [location, setLocation] = useState(profile.location ?? "");
 
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [error, setError] = useState("");
@@ -90,6 +94,12 @@ export default function EditProfileScreen() {
         ...profile,
         name: name.trim(),
         email: email.trim(),
+        username: username.trim(),
+        phone: phone.trim(),
+        dob: dob ? dob.toISOString() : null,
+        gender,
+        location: location.trim(),
+        bio: bio.trim(),
       });
 
       router.back();

@@ -1,6 +1,7 @@
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import { useColorScheme } from "react-native";
 
+import { usePersistedState } from "@/storage/usePersistedState";
 import { darkColors, lightColors, type ThemeColors } from "./colors";
 
 type ThemeMode = "system" | "light" | "dark";
@@ -16,7 +17,12 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const systemScheme = useColorScheme();
-  const [mode, setMode] = useState<ThemeMode>("system");
+  const [mode, setMode, loaded] = usePersistedState<ThemeMode>(
+    "vestra.themeMode",
+    "system"
+  );
+
+  if (!loaded) return null;
 
   const isDark = mode === "system" ? systemScheme === "dark" : mode === "dark";
   const colors = isDark ? darkColors : lightColors;

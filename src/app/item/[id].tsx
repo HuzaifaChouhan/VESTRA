@@ -1,15 +1,16 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, router, useLocalSearchParams } from "expo-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Alert,
+  Animated,
   Image,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -18,14 +19,19 @@ import { CATEGORY_ICONS } from "@/constants/itemOptions";
 import { useTheme } from "@/theme/ThemeProvider";
 import { useWardrobe } from "@/wardrobe/WardrobeProvider";
 
+const SHEET_OVERLAP = 28;
+const BOTTOM_BAR_HEIGHT = 76;
+
 export default function ItemDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
+  const { height: screenHeight } = useWindowDimensions();
   const { items, updateItem, deleteItem } = useWardrobe();
 
   const [isEditing, setIsEditing] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const scrollY = useRef(new Animated.Value(0)).current;
 
   const item = items.find((entry) => entry.id === id);
 
@@ -36,7 +42,7 @@ export default function ItemDetailScreen() {
 
     return (
       <View style={[styles.emptyContainer, { backgroundColor: colors.background }]}>
-        <Stack.Screen options={{ title: "Item" }} />
+        <Stack.Screen options={{ headerShown: true, title: "Item" }} />
         <Ionicons name="shirt-outline" size={44} color={colors.textMuted} />
         <Text style={[styles.emptyTitle, { color: colors.text }]}>Item not found</Text>
         <Text style={[styles.emptyText, { color: colors.textMuted }]}>
@@ -95,7 +101,7 @@ export default function ItemDetailScreen() {
   if (isEditing) {
     return (
       <>
-        <Stack.Screen options={{ title: "Edit item" }} />
+        <Stack.Screen options={{ headerShown: true, title: "Edit item" }} />
         <ItemForm
           key={item.id}
           initialItem={item}
@@ -107,22 +113,41 @@ export default function ItemDetailScreen() {
     );
   }
 
-  return (
-    <ScrollView
-      style={{ backgroundColor: colors.background }}
-      contentContainerStyle={[
-        styles.content,
-        { paddingBottom: Math.max(insets.bottom, 24) + 16 },
-      ]}
-      showsVerticalScrollIndicator={false}
-    >
-      <Stack.Screen options={{ title: item.name }} />
+  const heroHeight = Math.round(screenHeight * 0.62);
+  const initialSheetTop = heroHeight - SHEET_OVERLAP;
+  const bottomBarPad = Math.max(insets.bottom, 14);
+  const floatingTop = insets.top + 12;
 
-      {/* Big photo */}
-      <View
+  const floatingBtnStyle = {
+    backgroundColor: isDark ? "rgba(30, 26, 30, 0.82)" : "rgba(251, 248, 241, 0.90)",
+    borderColor: colors.border,
+  };
+
+  const heroScale = scrollY.interpolate({
+    inputRange: [-120, 0, heroHeight],
+    outputRange: [1.06, 1, 0.96],
+    extrapolate: "clamp",
+  });
+
+  const heroDimOpacity = scrollY.interpolate({
+    inputRange: [0, heroHeight * 0.7],
+    outputRange: [0, 0.28],
+    extrapolate: "clamp",
+  });
+
+  return (
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <Stack.Screen options={{ headerShown: false, title: item.name }} />
+
+      {/* Pinned top edge-to-edge hero image */}
+      <Animated.View
         style={[
           styles.hero,
-          { backgroundColor: item.color, borderColor: colors.border },
+          {
+            height: heroHeight,
+            backgroundColor: item.color,
+            transform: [{ scale: heroScale }],
+          },
         ]}
       >
         {item.imageUri ? (
@@ -134,51 +159,195 @@ export default function ItemDetailScreen() {
         ) : (
           <Ionicons
             name={CATEGORY_ICONS[item.category]}
-            size={76}
+            size={84}
             color="rgba(0,0,0,0.32)"
           />
         )}
-      </View>
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            StyleSheet.absoluteFill,
+            styles.heroDim,
+            { opacity: heroDimOpacity },
+          ]}
+        />
+      </Animated.View>
 
-      {/* Item title & metadata */}
-      <Text style={[styles.name, { color: colors.text }]}>{item.name}</Text>
-
-      <View
-        style={[
-          styles.detailsCard,
-          { backgroundColor: colors.surface, borderColor: colors.border },
+      {/* Scrollable bottom sheet overlapping the fixed hero */}
+      <Animated.ScrollView
+        style={StyleSheet.absoluteFill}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingTop: initialSheetTop },
         ]}
+        showsVerticalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onScroll={Animated.event(
+          [{ nativeEvent: { contentOffset: { y: scrollY } } }],
+          { useNativeDriver: true }
+        )}
       >
-        <View style={styles.detailRow}>
-          <View style={styles.detailLeft}>
-            <Ionicons
-              name={CATEGORY_ICONS[item.category]}
-              size={20}
-              color={colors.textMuted}
-            />
-            <Text style={[styles.detailLabel, { color: colors.textMuted }]}>Category</Text>
-          </View>
-          <Text style={[styles.detailValue, { color: colors.text }]}>{item.category}</Text>
-        </View>
+        <View
+          style={[
+            styles.sheet,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+              minHeight: screenHeight - initialSheetTop,
+              paddingBottom: BOTTOM_BAR_HEIGHT + bottomBarPad + 24,
+            },
+          ]}
+        >
+          <View style={[styles.handle, { backgroundColor: colors.border }]} />
 
-        <View style={[styles.divider, { backgroundColor: colors.border }]} />
+          <Text style={[styles.eyebrow, { color: colors.textMuted }]}>
+            {item.category.toUpperCase()}
+          </Text>
+          <Text style={[styles.name, { color: colors.text }]}>{item.name}</Text>
 
-        <View style={styles.detailRow}>
-          <View style={styles.detailLeft}>
+          {/* Color showcase */}
+          <View style={styles.colorSection}>
+            <View style={styles.colorHeader}>
+              <Text style={[styles.colorLabel, { color: colors.textMuted }]}>
+                Color
+              </Text>
+              <Text style={[styles.colorValue, { color: colors.text }]}>
+                {item.colorName}
+              </Text>
+            </View>
             <View
               style={[
-                styles.colorDot,
-                { backgroundColor: item.color, borderColor: colors.border },
+                styles.swatchRing,
+                { borderColor: colors.text },
               ]}
-            />
-            <Text style={[styles.detailLabel, { color: colors.textMuted }]}>Color</Text>
+            >
+              <View
+                style={[
+                  styles.swatchFill,
+                  { backgroundColor: item.color, borderColor: colors.border },
+                ]}
+              />
+            </View>
           </View>
-          <Text style={[styles.detailValue, { color: colors.text }]}>{item.colorName}</Text>
+
+          {/* Details card */}
+          <View
+            style={[
+              styles.detailsCard,
+              { backgroundColor: colors.background, borderColor: colors.border },
+            ]}
+          >
+            <View style={styles.detailRow}>
+              <View style={styles.detailLeft}>
+                <Ionicons
+                  name={CATEGORY_ICONS[item.category]}
+                  size={20}
+                  color={colors.textMuted}
+                />
+                <Text style={[styles.detailLabel, { color: colors.textMuted }]}>
+                  Category
+                </Text>
+              </View>
+              <Text style={[styles.detailValue, { color: colors.text }]}>
+                {item.category}
+              </Text>
+            </View>
+
+            <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+            <View style={styles.detailRow}>
+              <View style={styles.detailLeft}>
+                <View
+                  style={[
+                    styles.colorDot,
+                    { backgroundColor: item.color, borderColor: colors.border },
+                  ]}
+                />
+                <Text style={[styles.detailLabel, { color: colors.textMuted }]}>
+                  Color
+                </Text>
+              </View>
+              <Text style={[styles.detailValue, { color: colors.text }]}>
+                {item.colorName}
+              </Text>
+            </View>
+          </View>
+        </View>
+      </Animated.ScrollView>
+
+      {/* Pinned circular floating top corner buttons */}
+      <View
+        pointerEvents="box-none"
+        style={[styles.topBar, { top: floatingTop }]}
+      >
+        <Pressable
+          onPress={() => router.back()}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          style={({ pressed }) => [
+            styles.circleButton,
+            floatingBtnStyle,
+            pressed && styles.pressed,
+          ]}
+        >
+          <Ionicons name="chevron-back" size={22} color={colors.text} />
+        </Pressable>
+
+        <View style={styles.topRightActions}>
+          <Pressable
+            onPress={() => setIsEditing(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Edit item"
+            style={({ pressed }) => [
+              styles.circleButton,
+              floatingBtnStyle,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Ionicons name="create-outline" size={20} color={colors.text} />
+          </Pressable>
+
+          <Pressable
+            onPress={confirmDelete}
+            accessibilityRole="button"
+            accessibilityLabel="Delete item"
+            style={({ pressed }) => [
+              styles.circleButton,
+              floatingBtnStyle,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Ionicons name="trash-outline" size={20} color={colors.danger} />
+          </Pressable>
         </View>
       </View>
 
-      {/* Actions */}
-      <View style={styles.actions}>
+      {/* Pinned bottom action bar */}
+      <View
+        style={[
+          styles.bottomBar,
+          {
+            backgroundColor: colors.surface,
+            borderTopColor: colors.border,
+            paddingBottom: bottomBarPad,
+          },
+        ]}
+      >
+        <Pressable
+          onPress={confirmDelete}
+          accessibilityRole="button"
+          style={({ pressed }) => [
+            styles.deleteButton,
+            { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+            pressed && styles.pressed,
+          ]}
+        >
+          <Ionicons name="trash-outline" size={19} color={colors.danger} />
+          <Text style={[styles.deleteButtonText, { color: colors.danger }]}>
+            Delete
+          </Text>
+        </Pressable>
+
         <Pressable
           onPress={() => setIsEditing(true)}
           accessibilityRole="button"
@@ -193,44 +362,114 @@ export default function ItemDetailScreen() {
             Edit item
           </Text>
         </Pressable>
-
-        <Pressable
-          onPress={confirmDelete}
-          accessibilityRole="button"
-          style={({ pressed }) => [
-            styles.deleteButton,
-            { backgroundColor: colors.surface, borderColor: colors.danger },
-            pressed && styles.pressed,
-          ]}
-        >
-          <Ionicons name="trash-outline" size={20} color={colors.danger} />
-          <Text style={[styles.deleteButtonText, { color: colors.danger }]}>
-            Delete item
-          </Text>
-        </Pressable>
       </View>
-    </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: { padding: 16, gap: 18 },
   hero: {
-    width: "100%",
-    aspectRatio: 4 / 5,
-    borderRadius: 24,
-    borderWidth: 1,
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
     overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
   },
+  heroDim: {
+    backgroundColor: "#000000",
+  },
+  topBar: {
+    position: "absolute",
+    left: 16,
+    right: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  topRightActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  circleButton: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    elevation: 4,
+    shadowColor: "#000",
+    shadowOpacity: 0.14,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+  },
+  scrollContent: {
+    flexGrow: 1,
+  },
+  sheet: {
+    flex: 1,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    borderTopWidth: 1,
+    paddingHorizontal: 20,
+    paddingTop: 10,
+  },
+  handle: {
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    alignSelf: "center",
+    marginBottom: 16,
+  },
+  eyebrow: {
+    fontSize: 12,
+    fontWeight: "700",
+    letterSpacing: 1,
+  },
   name: {
-    fontSize: 26,
+    fontSize: 28,
     fontWeight: "800",
-    marginTop: 2,
+    letterSpacing: -0.3,
+    marginTop: 4,
+  },
+  colorSection: {
+    marginTop: 20,
+    gap: 10,
+  },
+  colorHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  colorLabel: {
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  colorValue: {
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  swatchRing: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    borderWidth: 2,
+    padding: 3,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  swatchFill: {
+    width: "100%",
+    height: "100%",
+    borderRadius: 17,
+    borderWidth: 1,
   },
   detailsCard: {
+    marginTop: 22,
     borderRadius: 18,
     borderWidth: 1,
     overflow: "hidden",
@@ -264,13 +503,22 @@ const styles = StyleSheet.create({
   divider: {
     height: 1,
   },
-  actions: {
+  bottomBar: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    flexDirection: "row",
+    alignItems: "center",
     gap: 12,
-    marginTop: 6,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    borderTopWidth: 1,
   },
   primaryButton: {
+    flex: 1,
     height: 52,
-    borderRadius: 16,
+    borderRadius: 999,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -282,15 +530,16 @@ const styles = StyleSheet.create({
   },
   deleteButton: {
     height: 52,
-    borderRadius: 16,
+    paddingHorizontal: 18,
+    borderRadius: 999,
     borderWidth: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
+    gap: 6,
   },
   deleteButtonText: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: "700",
   },
   pressed: {

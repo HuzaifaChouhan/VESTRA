@@ -76,7 +76,7 @@ function RootStack() {
           />
           <Stack.Screen
             name="item/[id]"
-            options={{ headerShown: true, title: "Item" }}
+            options={{ headerShown: false, title: "Item" }}
           />
           <Stack.Screen
             name="create-outfit"

@@ -30,6 +30,7 @@ export function useWardrobeRefresh(onRefresh: () => Promise<void>) {
   const pullProgress = useRef(new Animated.Value(0)).current;
   const rawPullRef = useRef(0);
   const scrollYRef = useRef(0);
+  const startXRef = useRef(0);
   const startYRef = useRef(0);
   const isTrackingRef = useRef(false);
   const isRefreshingRef = useRef(false);
@@ -117,6 +118,7 @@ export function useWardrobeRefresh(onRefresh: () => Promise<void>) {
   const onTouchStart = useCallback((event: GestureResponderEvent) => {
     if (isRefreshingRef.current) return;
     if (scrollYRef.current <= 2) {
+      startXRef.current = event.nativeEvent.pageX;
       startYRef.current = event.nativeEvent.pageY;
       isTrackingRef.current = true;
     } else {
@@ -134,7 +136,15 @@ export function useWardrobeRefresh(onRefresh: () => Promise<void>) {
         return;
       }
 
+      const dx = event.nativeEvent.pageX - startXRef.current;
       const dy = event.nativeEvent.pageY - startYRef.current;
+
+      // Ignore horizontal swipes (e.g. paging between tabs).
+      if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) {
+        isTrackingRef.current = false;
+        resetPull();
+        return;
+      }
       if (dy <= PULL_DEADZONE) {
         if (rawPullRef.current > 0) {
           rawPullRef.current = 0;
@@ -201,12 +211,17 @@ export function useWardrobeRefresh(onRefresh: () => Promise<void>) {
     }
   }, [triggerRefresh]);
 
+  const setScrollY = useCallback((y: number) => {
+    scrollYRef.current = y;
+  }, []);
+
   return {
     isRefreshing,
     isPulling,
     isArmed,
     pullProgress,
     triggerRefresh,
+    setScrollY,
     containerProps: {
       onTouchStart,
       onTouchMove,

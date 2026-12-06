@@ -94,6 +94,18 @@ function RootStack() {
               animation: "fade",
             }}
           />
+          <Stack.Screen
+            name="notifications"
+            options={{ headerShown: true, title: "Notifications" }}
+          />
+          <Stack.Screen
+            name="privacy"
+            options={{ headerShown: true, title: "Privacy" }}
+          />
+          <Stack.Screen
+            name="help"
+            options={{ headerShown: true, title: "Help and support" }}
+          />
         </Stack.Protected>
 
         <Stack.Protected guard={!isSignedIn} redirectTo="/">

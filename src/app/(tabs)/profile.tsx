@@ -175,9 +175,22 @@ export default function ProfileScreen() {
           label="Edit profile"
           onPress={openEditProfile}
         />
-        <SettingsRow icon="notifications-outline" label="Notifications" />
-        <SettingsRow icon="lock-closed-outline" label="Privacy" />
-        <SettingsRow icon="help-circle-outline" label="Help and support" isLast />
+        <SettingsRow
+          icon="notifications-outline"
+          label="Notifications"
+          onPress={() => router.push("/notifications")}
+        />
+        <SettingsRow
+          icon="lock-closed-outline"
+          label="Privacy"
+          onPress={() => router.push("/privacy")}
+        />
+        <SettingsRow
+          icon="help-circle-outline"
+          label="Help and support"
+          onPress={() => router.push("/help")}
+          isLast
+        />
       </View>
 
       <Pressable

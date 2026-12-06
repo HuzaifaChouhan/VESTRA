@@ -14,9 +14,12 @@ import {
 
 import { FadeInUp } from "@/components/FadeInUp";
 import { OutfitCard } from "@/components/OutfitCard";
+import { WardrobeRefreshIndicator } from "@/components/WardrobeRefreshIndicator";
+import { useWardrobeRefresh } from "@/hooks/useWardrobeRefresh";
 import { useOutfits } from "@/outfits/OutfitsProvider";
 import { useTabBarSpace } from "@/theme/layout";
 import { useTheme } from "@/theme/ThemeProvider";
+import { useWardrobe } from "@/wardrobe/WardrobeProvider";
 
 const PADDING = 16;
 const GAP = 12;
@@ -27,6 +30,10 @@ export default function OutfitsScreen() {
   const tabBarSpace = useTabBarSpace();
   const { width: screenWidth } = useWindowDimensions();
   const { outfits, isLoading, error, refreshOutfits } = useOutfits();
+  const { refreshItems } = useWardrobe();
+  const refresh = useWardrobeRefresh(async () => {
+    await Promise.all([refreshOutfits(), refreshItems()]);
+  });
 
   const [occasion, setOccasion] = useState("All");
 
@@ -126,7 +133,17 @@ export default function OutfitsScreen() {
   );
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
+    <View
+      style={[styles.container, { backgroundColor: colors.background }]}
+      {...refresh.containerProps}
+    >
+      <WardrobeRefreshIndicator
+        isRefreshing={refresh.isRefreshing}
+        isPulling={refresh.isPulling}
+        isArmed={refresh.isArmed}
+        pullProgress={refresh.pullProgress}
+        accessibilityLabel="Refreshing outfits"
+      />
       <FlatList
         data={visibleOutfits}
         keyExtractor={(outfit) => outfit.id}
@@ -135,6 +152,7 @@ export default function OutfitsScreen() {
         columnWrapperStyle={styles.row}
         contentContainerStyle={[styles.content, { paddingBottom: tabBarSpace }]}
         showsVerticalScrollIndicator={false}
+        {...refresh.scrollProps}
         renderItem={({ item, index }) => (
           <FadeInUp delay={Math.min(index, 8) * 50}>
             <OutfitCard outfit={item} width={cardWidth} />

@@ -12,6 +12,8 @@ import {
 import { FadeInUp } from "@/components/FadeInUp";
 import { ItemCard } from "@/components/ItemCard";
 import { OutfitCard } from "@/components/OutfitCard";
+import { WardrobeRefreshIndicator } from "@/components/WardrobeRefreshIndicator";
+import { useWardrobeRefresh } from "@/hooks/useWardrobeRefresh";
 import { useOutfits } from "@/outfits/OutfitsProvider";
 import { useProfile } from "@/profile/ProfileProvider";
 import { useTabBarSpace } from "@/theme/layout";
@@ -36,17 +38,31 @@ export default function HomeScreen() {
   const tabBarSpace = useTabBarSpace();
   const { items, isLoading: itemsLoading, error: itemsError, refreshItems } = useWardrobe();
   const { outfits, isLoading: outfitsLoading, error: outfitsError, refreshOutfits } = useOutfits();
+  const refresh = useWardrobeRefresh(async () => {
+    await Promise.all([refreshItems(), refreshOutfits()]);
+  });
 
   // Newest first.
   const recentItems = [...items].reverse().slice(0, 6);
   const recentOutfits = [...outfits].reverse().slice(0, 4);
 
   return (
-    <ScrollView
-      style={{ backgroundColor: colors.background }}
-      contentContainerStyle={[styles.content, { paddingBottom: tabBarSpace }]}
-      showsVerticalScrollIndicator={false}
+    <View
+      style={[styles.container, { backgroundColor: colors.background }]}
+      {...refresh.containerProps}
     >
+      <WardrobeRefreshIndicator
+        isRefreshing={refresh.isRefreshing}
+        isPulling={refresh.isPulling}
+        isArmed={refresh.isArmed}
+        pullProgress={refresh.pullProgress}
+      />
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={[styles.content, { paddingBottom: tabBarSpace }]}
+        showsVerticalScrollIndicator={false}
+        {...refresh.scrollProps}
+      >
       <FadeInUp>
         <Text style={[styles.greeting, { color: colors.textMuted }]}>Welcome back</Text>
         <Text style={[styles.name, { color: colors.text }]}>{profile.name}</Text>
@@ -153,11 +169,13 @@ export default function HomeScreen() {
           </Pressable>
         )}
       </FadeInUp>
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  container: { flex: 1 },
   content: { paddingTop: 16, gap: 24 },
   greeting: { fontSize: 14, paddingHorizontal: 16 },
   name: { fontSize: 26, fontWeight: "800", paddingHorizontal: 16 },

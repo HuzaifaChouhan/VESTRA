@@ -14,7 +14,9 @@ import {
 
 import { FadeInUp } from "@/components/FadeInUp";
 import { ItemCard } from "@/components/ItemCard";
+import { WardrobeRefreshIndicator } from "@/components/WardrobeRefreshIndicator";
 import { CATEGORIES, type Category } from "@/constants/wardrobe";
+import { useWardrobeRefresh } from "@/hooks/useWardrobeRefresh";
 import { useTabBarSpace } from "@/theme/layout";
 import { useTheme } from "@/theme/ThemeProvider";
 import { useWardrobe } from "@/wardrobe/WardrobeProvider";
@@ -28,6 +30,7 @@ export default function WardrobeScreen() {
   const tabBarSpace = useTabBarSpace();
   const { width: screenWidth } = useWindowDimensions();
   const { items, isLoading, error, refreshItems } = useWardrobe();
+  const refresh = useWardrobeRefresh(refreshItems);
 
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<Category | "All">("All");
@@ -111,7 +114,16 @@ export default function WardrobeScreen() {
   );
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
+    <View
+      style={[styles.container, { backgroundColor: colors.background }]}
+      {...refresh.containerProps}
+    >
+      <WardrobeRefreshIndicator
+        isRefreshing={refresh.isRefreshing}
+        isPulling={refresh.isPulling}
+        isArmed={refresh.isArmed}
+        pullProgress={refresh.pullProgress}
+      />
       <FlatList
         data={visibleItems}
         keyExtractor={(item) => item.id}
@@ -124,6 +136,7 @@ export default function WardrobeScreen() {
         ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
+        {...refresh.scrollProps}
         renderItem={({ item, index }) => (
           <FadeInUp delay={Math.min(index, 8) * 50}>
             <ItemCard item={item} width={cardWidth} />

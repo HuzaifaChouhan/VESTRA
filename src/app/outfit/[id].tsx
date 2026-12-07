@@ -3,7 +3,6 @@ import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import {
   Alert,
-  Image,
   Platform,
   Pressable,
   ScrollView,
@@ -13,7 +12,13 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { OutfitDetailSkeleton } from "@/components/CardSkeletons";
 import { OutfitForm, type OutfitFormValues } from "@/components/OutfitForm";
+import {
+  FadeInImage,
+  SkeletonCrossfade,
+  useDelayedLoading,
+} from "@/components/Skeleton";
 import { CATEGORY_ICONS } from "@/constants/itemOptions";
 import { useOutfits } from "@/outfits/OutfitsProvider";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -23,17 +28,56 @@ export default function OutfitDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const { outfits, updateOutfit, deleteOutfit, toggleFavorite } = useOutfits();
-  const { items: wardrobeItems } = useWardrobe();
+  const {
+    outfits,
+    isLoading: outfitsLoading,
+    error: outfitsError,
+    refreshOutfits,
+    updateOutfit,
+    deleteOutfit,
+    toggleFavorite,
+  } = useOutfits();
+  const { items: wardrobeItems, isLoading: wardrobeLoading } = useWardrobe();
 
   const [isEditing, setIsEditing] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
   const outfit = outfits.find((entry) => entry.id === id);
+  const showLoading =
+    (!outfit && outfitsLoading && !isDeleting) ||
+    (Boolean(outfit) && wardrobeLoading && wardrobeItems.length === 0);
+  const showSkeleton = useDelayedLoading(showLoading);
 
-  if (!outfit) {
+  if (!outfit && !showLoading) {
     if (isDeleting) {
       return <View style={[styles.container, { backgroundColor: colors.background }]} />;
+    }
+
+    if (outfitsError) {
+      return (
+        <View style={[styles.emptyContainer, { backgroundColor: colors.background }]}>
+          <Stack.Screen options={{ title: "Outfit" }} />
+          <Ionicons name="cloud-offline-outline" size={44} color={colors.danger} />
+          <Text style={[styles.emptyTitle, { color: colors.text }]}>
+            Could not load outfit
+          </Text>
+          <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+            {outfitsError}
+          </Text>
+          <Pressable
+            onPress={() => void refreshOutfits()}
+            style={({ pressed }) => [
+              styles.backButton,
+              { backgroundColor: colors.primary },
+              pressed && styles.pressed,
+            ]}
+          >
+            <Text style={[styles.backButtonText, { color: colors.onPrimary }]}>
+              Retry
+            </Text>
+          </Pressable>
+        </View>
+      );
     }
 
     return (
@@ -58,11 +102,13 @@ export default function OutfitDetailScreen() {
     );
   }
 
-  const pieces = outfit.itemIds
-    .map((itemId) => wardrobeItems.find((item) => item.id === itemId))
-    .filter((item) => item !== undefined);
+  const pieces = outfit
+    ? outfit.itemIds
+        .map((itemId) => wardrobeItems.find((item) => item.id === itemId))
+        .filter((item) => item !== undefined)
+    : [];
 
-  const isFavorite = Boolean(outfit.isFavorite);
+  const isFavorite = Boolean(outfit?.isFavorite);
 
   async function performDelete() {
     if (!outfit || isDeleting) return;
@@ -100,7 +146,7 @@ export default function OutfitDetailScreen() {
     setIsEditing(false);
   }
 
-  if (isEditing) {
+  if (isEditing && outfit) {
     return (
       <>
         <Stack.Screen options={{ title: "Edit outfit" }} />
@@ -116,17 +162,26 @@ export default function OutfitDetailScreen() {
   }
 
   return (
-    <ScrollView
-      style={{ backgroundColor: colors.background }}
-      contentContainerStyle={[
-        styles.content,
-        { paddingBottom: Math.max(insets.bottom, 24) + 16 },
-      ]}
-      showsVerticalScrollIndicator={false}
-    >
-      <Stack.Screen options={{ title: outfit.name }} />
-
-      {/* Hero collage */}
+    <>
+      <Stack.Screen options={{ title: outfit?.name ?? "Outfit" }} />
+      <SkeletonCrossfade
+        fill
+        isLoading={showLoading}
+        showSkeleton={showSkeleton}
+        accessibilityLabel="Loading outfit details"
+        style={{ backgroundColor: colors.background }}
+        skeleton={<OutfitDetailSkeleton />}
+      >
+        {outfit ? (
+          <ScrollView
+            style={{ backgroundColor: colors.background }}
+            contentContainerStyle={[
+              styles.content,
+              { paddingBottom: Math.max(insets.bottom, 24) + 16 },
+            ]}
+            showsVerticalScrollIndicator={false}
+          >
+            {/* Hero collage */}
       <View
         style={[
           styles.hero,
@@ -141,10 +196,18 @@ export default function OutfitDetailScreen() {
                 style={[styles.heroTile, { backgroundColor: item.color }]}
               >
                 {item.imageUri ? (
-                  <Image
-                    source={{ uri: item.imageUri }}
-                    style={StyleSheet.absoluteFill}
+                  <FadeInImage
+                    uri={item.imageUri}
                     resizeMode="cover"
+                    fallback={
+                      <View style={styles.fallbackCenter}>
+                        <Ionicons
+                          name={CATEGORY_ICONS[item.category]}
+                          size={42}
+                          color="rgba(0,0,0,0.32)"
+                        />
+                      </View>
+                    }
                   />
                 ) : (
                   <Ionicons
@@ -237,10 +300,18 @@ export default function OutfitDetailScreen() {
                 ]}
               >
                 {item.imageUri ? (
-                  <Image
-                    source={{ uri: item.imageUri }}
-                    style={StyleSheet.absoluteFill}
+                  <FadeInImage
+                    uri={item.imageUri}
                     resizeMode="cover"
+                    fallback={
+                      <View style={styles.fallbackCenter}>
+                        <Ionicons
+                          name={CATEGORY_ICONS[item.category]}
+                          size={20}
+                          color="rgba(0,0,0,0.35)"
+                        />
+                      </View>
+                    }
                   />
                 ) : (
                   <Ionicons
@@ -308,6 +379,9 @@ export default function OutfitDetailScreen() {
         </Pressable>
       </View>
     </ScrollView>
+        ) : null}
+      </SkeletonCrossfade>
+    </>
   );
 }
 
@@ -326,6 +400,11 @@ const styles = StyleSheet.create({
     flexDirection: "row",
   },
   heroTile: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  fallbackCenter: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",

@@ -1,12 +1,13 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { CATEGORY_ICONS } from "@/constants/itemOptions";
 import type { Outfit } from "@/constants/wardrobe";
 import { useOutfits } from "@/outfits/OutfitsProvider";
 import { useTheme } from "@/theme/ThemeProvider";
 import { useWardrobe } from "@/wardrobe/WardrobeProvider";
+import { FadeInImage } from "./Skeleton";
 
 export function OutfitCard({ outfit, width }: { outfit: Outfit; width: number }) {
   const { colors } = useTheme();
@@ -45,10 +46,18 @@ export function OutfitCard({ outfit, width }: { outfit: Outfit; width: number })
               style={[styles.tile, { backgroundColor: item.color }]}
             >
               {item.imageUri ? (
-                <Image
-                  source={{ uri: item.imageUri }}
-                  style={StyleSheet.absoluteFill}
+                <FadeInImage
+                  uri={item.imageUri}
                   resizeMode="cover"
+                  fallback={
+                    <View style={styles.fallbackCenter}>
+                      <Ionicons
+                        name={CATEGORY_ICONS[item.category]}
+                        size={20}
+                        color="rgba(0,0,0,0.32)"
+                      />
+                    </View>
+                  }
                 />
               ) : (
                 <Ionicons
@@ -106,6 +115,7 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.85, transform: [{ scale: 0.98 }] },
   tiles: { flexDirection: "row", height: 110 },
   tile: { flex: 1, alignItems: "center", justifyContent: "center" },
+  fallbackCenter: { flex: 1, alignItems: "center", justifyContent: "center" },
   emptyTiles: { flex: 1, alignItems: "center", justifyContent: "center" },
   heartButton: {
     position: "absolute",

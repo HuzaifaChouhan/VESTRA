@@ -2,7 +2,6 @@ import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   FlatList,
   Pressable,
   StyleSheet,
@@ -14,8 +13,14 @@ import {
   type NativeSyntheticEvent,
 } from "react-native";
 
+import { ItemCardSkeleton } from "@/components/CardSkeletons";
 import { FadeInUp } from "@/components/FadeInUp";
 import { ItemCard } from "@/components/ItemCard";
+import {
+  Skeleton,
+  SkeletonCrossfade,
+  useDelayedLoading,
+} from "@/components/Skeleton";
 import { TabbedPager, type TabItem } from "@/components/TabbedPager";
 import { WardrobeRefreshIndicator } from "@/components/WardrobeRefreshIndicator";
 import { CATEGORIES, type WardrobeItem } from "@/constants/wardrobe";
@@ -66,109 +71,127 @@ function WardrobePage({
   const { colors } = useTheme();
   const listRef = useRef<FlatList<WardrobeItem>>(null);
   const restoredRef = useRef(false);
+  const showLoading = isLoading && items.length === 0;
+  const showSkeleton = useDelayedLoading(showLoading);
 
   return (
-    <FlatList
-      ref={listRef}
-      data={items}
-      keyExtractor={(item) => item.id}
-      numColumns={2}
-      nestedScrollEnabled
-      ListHeaderComponent={
-        <Text style={[styles.count, { color: colors.textMuted }]}>
-          {items.length} {items.length === 1 ? "item" : "items"}
-        </Text>
+    <SkeletonCrossfade
+      fill
+      isLoading={showLoading}
+      showSkeleton={showSkeleton}
+      accessibilityLabel="Loading wardrobe"
+      skeleton={
+        <View style={[styles.pageContent, { paddingBottom: tabBarSpace }]}>
+          <Skeleton
+            width={58}
+            height={12}
+            borderRadius={5}
+            style={styles.countSkeleton}
+          />
+          {[0, 1, 2].map((rowIndex) => (
+            <View key={rowIndex} style={[styles.row, styles.skeletonGridRow]}>
+              <ItemCardSkeleton width={cardWidth} />
+              <ItemCardSkeleton width={cardWidth} />
+            </View>
+          ))}
+        </View>
       }
-      columnWrapperStyle={styles.row}
-      contentContainerStyle={[
-        styles.pageContent,
-        { paddingBottom: tabBarSpace },
-      ]}
-      keyboardShouldPersistTaps="handled"
-      showsVerticalScrollIndicator={false}
-      scrollEventThrottle={16}
-      onLayout={() => {
-        if (!restoredRef.current && initialOffset > 0) {
-          restoredRef.current = true;
-          listRef.current?.scrollToOffset({
-            offset: initialOffset,
-            animated: false,
-          });
+    >
+      <FlatList
+        ref={listRef}
+        data={items}
+        keyExtractor={(item) => item.id}
+        numColumns={2}
+        nestedScrollEnabled
+        ListHeaderComponent={
+          <Text style={[styles.count, { color: colors.textMuted }]}>
+            {items.length} {items.length === 1 ? "item" : "items"}
+          </Text>
         }
-      }}
-      onScroll={(event) => {
-        onSaveOffset(tabKey, event.nativeEvent.contentOffset.y);
-        if (isActive) {
-          onActiveScroll(event);
-        }
-      }}
-      onScrollEndDrag={() => {
-        if (isActive) {
-          onScrollEndDrag();
-        }
-      }}
-      renderItem={({ item, index }) => (
-        <FadeInUp delay={Math.min(index, 8) * 50}>
-          <ItemCard item={item} width={cardWidth} />
-        </FadeInUp>
-      )}
-      ListEmptyComponent={
-        isLoading ? (
-          <View style={styles.empty}>
-            <ActivityIndicator color={colors.primary} />
-            <Text style={[styles.emptyText, { color: colors.textMuted }]}>
-              Loading your wardrobe...
-            </Text>
-          </View>
-        ) : error ? (
-          <View style={styles.empty}>
-            <Ionicons name="cloud-offline-outline" size={40} color={colors.danger} />
-            <Text style={[styles.emptyTitle, { color: colors.text }]}>
-              Could not load wardrobe
-            </Text>
-            <Text style={[styles.emptyText, { color: colors.textMuted }]}>
-              {error}
-            </Text>
-            <Pressable
-              onPress={onRetry}
-              style={[styles.retryButton, { backgroundColor: colors.primary }]}
-            >
-              <Text style={[styles.retryText, { color: colors.onPrimary }]}>
-                Retry
+        columnWrapperStyle={styles.row}
+        contentContainerStyle={[
+          styles.pageContent,
+          { paddingBottom: tabBarSpace },
+        ]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onLayout={() => {
+          if (!restoredRef.current && initialOffset > 0) {
+            restoredRef.current = true;
+            listRef.current?.scrollToOffset({
+              offset: initialOffset,
+              animated: false,
+            });
+          }
+        }}
+        onScroll={(event) => {
+          onSaveOffset(tabKey, event.nativeEvent.contentOffset.y);
+          if (isActive) {
+            onActiveScroll(event);
+          }
+        }}
+        onScrollEndDrag={() => {
+          if (isActive) {
+            onScrollEndDrag();
+          }
+        }}
+        renderItem={({ item, index }) => (
+          <FadeInUp delay={Math.min(index, 8) * 50}>
+            <ItemCard item={item} width={cardWidth} />
+          </FadeInUp>
+        )}
+        ListEmptyComponent={
+          error ? (
+            <View style={styles.empty}>
+              <Ionicons name="cloud-offline-outline" size={40} color={colors.danger} />
+              <Text style={[styles.emptyTitle, { color: colors.text }]}>
+                Could not load wardrobe
               </Text>
-            </Pressable>
-          </View>
-        ) : allItemsCount === 0 ? (
-          <View style={styles.empty}>
-            <Ionicons name="shirt-outline" size={40} color={colors.textMuted} />
-            <Text style={[styles.emptyTitle, { color: colors.text }]}>
-              Your wardrobe is empty
-            </Text>
-            <Text style={[styles.emptyText, { color: colors.textMuted }]}>
-              Add your first piece of clothing to get started.
-            </Text>
-            <Pressable
-              onPress={() => router.push("/add-item")}
-              style={[styles.retryButton, { backgroundColor: colors.primary }]}
-            >
-              <Text style={[styles.retryText, { color: colors.onPrimary }]}>
-                Add item
+              <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+                {error}
               </Text>
-            </Pressable>
-          </View>
-        ) : (
-          <View style={styles.empty}>
-            <Ionicons name="shirt-outline" size={40} color={colors.textMuted} />
-            <Text style={[styles.emptyTitle, { color: colors.text }]}>
-              Nothing found
-            </Text>
-            <Text style={[styles.emptyText, { color: colors.textMuted }]}>
-              Try a different search or category.
-            </Text>
-          </View>
-        )
-      }
-    />
+              <Pressable
+                onPress={onRetry}
+                style={[styles.retryButton, { backgroundColor: colors.primary }]}
+              >
+                <Text style={[styles.retryText, { color: colors.onPrimary }]}>
+                  Retry
+                </Text>
+              </Pressable>
+            </View>
+          ) : allItemsCount === 0 ? (
+            <View style={styles.empty}>
+              <Ionicons name="shirt-outline" size={40} color={colors.textMuted} />
+              <Text style={[styles.emptyTitle, { color: colors.text }]}>
+                Your wardrobe is empty
+              </Text>
+              <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+                Add your first piece of clothing to get started.
+              </Text>
+              <Pressable
+                onPress={() => router.push("/add-item")}
+                style={[styles.retryButton, { backgroundColor: colors.primary }]}
+              >
+                <Text style={[styles.retryText, { color: colors.onPrimary }]}>
+                  Add item
+                </Text>
+              </Pressable>
+            </View>
+          ) : (
+            <View style={styles.empty}>
+              <Ionicons name="shirt-outline" size={40} color={colors.textMuted} />
+              <Text style={[styles.emptyTitle, { color: colors.text }]}>
+                Nothing found
+              </Text>
+              <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+                Try a different search or category.
+              </Text>
+            </View>
+          )
+        }
+      />
+    </SkeletonCrossfade>
   );
 }
 
@@ -297,7 +320,9 @@ const styles = StyleSheet.create({
     paddingTop: 4,
   },
   count: { fontSize: 12, marginBottom: 8 },
+  countSkeleton: { marginTop: 2, marginBottom: 10 },
   row: { gap: GAP, marginBottom: GAP },
+  skeletonGridRow: { flexDirection: "row" },
   empty: { alignItems: "center", paddingTop: 60, gap: 6, paddingHorizontal: 24 },
   emptyTitle: { fontSize: 16, fontWeight: "700" },
   emptyText: { fontSize: 13, textAlign: "center" },

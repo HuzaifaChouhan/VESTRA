@@ -4,7 +4,6 @@ import { useRef, useState } from "react";
 import {
   Alert,
   Animated,
-  Image,
   Platform,
   Pressable,
   StyleSheet,
@@ -14,7 +13,13 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { ItemDetailSkeleton } from "@/components/CardSkeletons";
 import { ItemForm, type ItemFormValues } from "@/components/ItemForm";
+import {
+  FadeInImage,
+  SkeletonCrossfade,
+  useDelayedLoading,
+} from "@/components/Skeleton";
 import { CATEGORY_ICONS } from "@/constants/itemOptions";
 import { useTheme } from "@/theme/ThemeProvider";
 import { useWardrobe } from "@/wardrobe/WardrobeProvider";
@@ -27,17 +32,44 @@ export default function ItemDetailScreen() {
   const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const { height: screenHeight } = useWindowDimensions();
-  const { items, updateItem, deleteItem } = useWardrobe();
+  const { items, isLoading, error, refreshItems, updateItem, deleteItem } = useWardrobe();
 
   const [isEditing, setIsEditing] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const scrollY = useRef(new Animated.Value(0)).current;
 
   const item = items.find((entry) => entry.id === id);
+  const showLoading = !item && isLoading && !isDeleting;
+  const showSkeleton = useDelayedLoading(showLoading);
 
-  if (!item) {
+  if (!item && !showLoading) {
     if (isDeleting) {
       return <View style={[styles.container, { backgroundColor: colors.background }]} />;
+    }
+
+    if (error) {
+      return (
+        <View style={[styles.emptyContainer, { backgroundColor: colors.background }]}>
+          <Stack.Screen options={{ headerShown: true, title: "Item" }} />
+          <Ionicons name="cloud-offline-outline" size={44} color={colors.danger} />
+          <Text style={[styles.emptyTitle, { color: colors.text }]}>
+            Could not load item
+          </Text>
+          <Text style={[styles.emptyText, { color: colors.textMuted }]}>{error}</Text>
+          <Pressable
+            onPress={() => void refreshItems()}
+            style={({ pressed }) => [
+              styles.backButton,
+              { backgroundColor: colors.primary },
+              pressed && styles.pressed,
+            ]}
+          >
+            <Text style={[styles.backButtonText, { color: colors.onPrimary }]}>
+              Retry
+            </Text>
+          </Pressable>
+        </View>
+      );
     }
 
     return (
@@ -98,7 +130,7 @@ export default function ItemDetailScreen() {
     setIsEditing(false);
   }
 
-  if (isEditing) {
+  if (isEditing && item) {
     return (
       <>
         <Stack.Screen options={{ headerShown: true, title: "Edit item" }} />
@@ -136,42 +168,59 @@ export default function ItemDetailScreen() {
   });
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <Stack.Screen options={{ headerShown: false, title: item.name }} />
-
-      {/* Pinned top edge-to-edge hero image */}
-      <Animated.View
-        style={[
-          styles.hero,
-          {
-            height: heroHeight,
-            backgroundColor: item.color,
-            transform: [{ scale: heroScale }],
-          },
-        ]}
+    <>
+      <Stack.Screen options={{ headerShown: false, title: item?.name ?? "Item" }} />
+      <SkeletonCrossfade
+        fill
+        isLoading={showLoading}
+        showSkeleton={showSkeleton}
+        accessibilityLabel="Loading item details"
+        style={{ backgroundColor: colors.background }}
+        skeleton={<ItemDetailSkeleton />}
       >
-        {item.imageUri ? (
-          <Image
-            source={{ uri: item.imageUri }}
-            style={StyleSheet.absoluteFill}
-            resizeMode="cover"
-          />
-        ) : (
-          <Ionicons
-            name={CATEGORY_ICONS[item.category]}
-            size={84}
-            color="rgba(0,0,0,0.32)"
-          />
-        )}
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            StyleSheet.absoluteFill,
-            styles.heroDim,
-            { opacity: heroDimOpacity },
-          ]}
-        />
-      </Animated.View>
+        {item ? (
+          <View style={[styles.container, { backgroundColor: colors.background }]}>
+            {/* Pinned top edge-to-edge hero image */}
+            <Animated.View
+              style={[
+                styles.hero,
+                {
+                  height: heroHeight,
+                  backgroundColor: item.color,
+                  transform: [{ scale: heroScale }],
+                },
+              ]}
+            >
+              {item.imageUri ? (
+                <FadeInImage
+                  uri={item.imageUri}
+                  resizeMode="cover"
+                  fallback={
+                    <View style={styles.heroFallbackCenter}>
+                      <Ionicons
+                        name={CATEGORY_ICONS[item.category]}
+                        size={84}
+                        color="rgba(0,0,0,0.32)"
+                      />
+                    </View>
+                  }
+                />
+              ) : (
+                <Ionicons
+                  name={CATEGORY_ICONS[item.category]}
+                  size={84}
+                  color="rgba(0,0,0,0.32)"
+                />
+              )}
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  StyleSheet.absoluteFill,
+                  styles.heroDim,
+                  { opacity: heroDimOpacity },
+                ]}
+              />
+            </Animated.View>
 
       {/* Scrollable bottom sheet overlapping the fixed hero */}
       <Animated.ScrollView
@@ -364,6 +413,9 @@ export default function ItemDetailScreen() {
         </Pressable>
       </View>
     </View>
+        ) : null}
+      </SkeletonCrossfade>
+    </>
   );
 }
 
@@ -380,6 +432,11 @@ const styles = StyleSheet.create({
   },
   heroDim: {
     backgroundColor: "#000000",
+  },
+  heroFallbackCenter: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
   },
   topBar: {
     position: "absolute",

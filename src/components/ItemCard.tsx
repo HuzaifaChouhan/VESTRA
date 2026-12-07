@@ -1,10 +1,11 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { CATEGORY_ICONS } from "@/constants/itemOptions";
 import type { WardrobeItem } from "@/constants/wardrobe";
 import { useTheme } from "@/theme/ThemeProvider";
+import { FadeInImage } from "./Skeleton";
 
 type ItemCardProps = {
   item: WardrobeItem;
@@ -39,10 +40,18 @@ export function ItemCard({ item, width, onPress }: ItemCardProps) {
     >
       <View style={[styles.tile, { backgroundColor: item.color }]}>
         {item.imageUri ? (
-          <Image
-            source={{ uri: item.imageUri }}
-            style={StyleSheet.absoluteFill}
+          <FadeInImage
+            uri={item.imageUri}
             resizeMode="cover"
+            fallback={
+              <View style={styles.fallbackCenter}>
+                <Ionicons
+                  name={CATEGORY_ICONS[item.category]}
+                  size={40}
+                  color="rgba(0,0,0,0.35)"
+                />
+              </View>
+            }
           />
         ) : (
           <Ionicons
@@ -76,6 +85,11 @@ const styles = StyleSheet.create({
   },
   tile: {
     height: 140,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  fallbackCenter: {
+    flex: 1,
     alignItems: "center",
     justifyContent: "center",
   },

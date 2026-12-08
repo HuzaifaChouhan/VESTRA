@@ -8,7 +8,7 @@ import { useWardrobe } from "@/wardrobe/WardrobeProvider";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useRef, useState, type ComponentRef } from "react";
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 const MODES = [
   { value: "system", label: "System" },
@@ -119,9 +119,16 @@ export default function ProfileScreen() {
           collapsable={false}
           style={[styles.avatar, { backgroundColor: colors.primary }]}
         >
-          <Text style={[styles.avatarText, { color: colors.onPrimary }]}>
-            {initial}
-          </Text>
+          {profile.avatarUri ? (
+            <Image
+              source={{ uri: profile.avatarUri }}
+              style={styles.avatarImage}
+            />
+          ) : (
+            <Text style={[styles.avatarText, { color: colors.onPrimary }]}>
+              {initial}
+            </Text>
+          )}
         </View>
         <Text style={[styles.name, { color: colors.text }]}>{profile.name}</Text>
         <Text style={{ color: colors.textMuted }}>{profile.email}</Text>
@@ -215,7 +222,12 @@ const styles = StyleSheet.create({
     borderRadius: AVATAR_SIZE / 2,
     alignItems: "center",
     justifyContent: "center",
+    overflow: "hidden",
     marginBottom: 6,
+  },
+  avatarImage: {
+    width: AVATAR_SIZE,
+    height: AVATAR_SIZE,
   },
   avatarText: { fontSize: 32, fontWeight: "600" },
   name: { fontSize: 20, fontWeight: "600" },

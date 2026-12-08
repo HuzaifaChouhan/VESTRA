@@ -9,7 +9,7 @@ import {
     type ComponentRef,
     type ReactNode,
 } from "react";
-import { Animated, Easing, StyleSheet, Text, View } from "react-native";
+import { Animated, Easing, Image, StyleSheet, Text, View } from "react-native";
 
 import { useTheme } from "@/theme/ThemeProvider";
 
@@ -20,6 +20,7 @@ type Point = { x: number; y: number };
 type FlyArgs = {
   to: Point;
   letter: string;
+  imageUri?: string;
   onLanded: () => void;
 };
 
@@ -28,6 +29,7 @@ type Flight = {
   to: Point;
   origin: Point;
   letter: string;
+  imageUri?: string;
 };
 
 type AvatarTransitionValue = {
@@ -93,9 +95,13 @@ function FlyingAvatar({
         },
       ]}
     >
-      <Text style={[styles.letter, { color: colors.onPrimary }]}>
-        {flight.letter}
-      </Text>
+      {flight.imageUri ? (
+        <Image source={{ uri: flight.imageUri }} style={styles.flyingImage} />
+      ) : (
+        <Text style={[styles.letter, { color: colors.onPrimary }]}>
+          {flight.letter}
+        </Text>
+      )}
     </Animated.View>
   );
 }
@@ -111,7 +117,7 @@ export function AvatarTransitionProvider({ children }: { children: ReactNode }) 
     sourceRef.current = point;
   }, []);
 
-  const fly = useCallback(({ to, letter, onLanded }: FlyArgs) => {
+  const fly = useCallback(({ to, letter, imageUri, onLanded }: FlyArgs) => {
     const from = sourceRef.current;
     sourceRef.current = null;
 
@@ -123,7 +129,7 @@ export function AvatarTransitionProvider({ children }: { children: ReactNode }) 
 
     root.measureInWindow((ox, oy) => {
       landedRef.current = onLanded;
-      setFlight({ from, to, letter, origin: { x: ox, y: oy } });
+      setFlight({ from, to, letter, imageUri, origin: { x: ox, y: oy } });
     });
   }, []);
 
@@ -168,7 +174,12 @@ const styles = StyleSheet.create({
     borderRadius: AVATAR_SIZE / 2,
     alignItems: "center",
     justifyContent: "center",
+    overflow: "hidden",
     pointerEvents: "none",
+  },
+  flyingImage: {
+    width: AVATAR_SIZE,
+    height: AVATAR_SIZE,
   },
   letter: { fontSize: 32, fontWeight: "600" },
 });

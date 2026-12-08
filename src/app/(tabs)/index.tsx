@@ -4,6 +4,7 @@ import { useCallback, useMemo } from "react";
 import {
   Alert,
   FlatList,
+  Image,
   Pressable,
   StyleSheet,
   Text,
@@ -19,6 +20,7 @@ import {
   SectionHeaderSkeleton,
 } from "@/components/CardSkeletons";
 import { FadeInUp } from "@/components/FadeInUp";
+import { GetStartedCard } from "@/components/GetStartedCard";
 import {
   PullToRefresh,
   usePullToRefreshList,
@@ -188,21 +190,30 @@ export default function HomeScreen() {
     }
   }, [refreshItems, refreshOutfits, refreshWeather]);
 
+  const handleWeatherPermissionGranted = useCallback(() => {
+    void refreshWeather(true);
+  }, [refreshWeather]);
+
   return (
     <PullToRefresh
       onRefresh={handleRefresh}
       topInset={Math.max(insets.top, 12)}
       style={[styles.container, { backgroundColor: colors.background }]}
     >
-      <HomeFeed weather={weather} />
+      <HomeFeed
+        weather={weather}
+        onWeatherPermissionGranted={handleWeatherPermissionGranted}
+      />
     </PullToRefresh>
   );
 }
 
 function HomeFeed({
   weather,
+  onWeatherPermissionGranted,
 }: {
   weather: ReturnType<typeof useLocalWeather>["weather"];
+  onWeatherPermissionGranted: () => void;
 }) {
   const { colors, isDark } = useTheme();
   const { profile } = useProfile();
@@ -364,94 +375,111 @@ function HomeFeed({
         }}
         ListHeaderComponent={
           <View style={styles.sections}>
-            {/* 1. Weather pill (hidden if denied/unavailable) + 2. Brand header */}
-            <FadeInUp style={styles.topSection}>
-              {weather ? (
-                <View
-                  style={[
-                    styles.weatherPill,
-                    { backgroundColor: colors.surface, borderColor: colors.border },
-                  ]}
-                >
-                  <Ionicons name={weather.icon} size={14} color={colors.accent} />
-                  <Text
-                    style={[styles.weatherText, { color: colors.textMuted }]}
-                    numberOfLines={1}
-                  >
-                    {weather.text}
-                  </Text>
-                </View>
-              ) : null}
-
-              <View style={styles.headerRow}>
-                <View style={styles.headerLeft}>
-                  <Pressable
-                    onPress={() => router.navigate("/profile")}
-                    accessibilityRole="button"
-                    accessibilityLabel="Open profile"
-                    style={({ pressed }) => [
-                      styles.avatarButton,
-                      { backgroundColor: colors.primary },
-                      pressed && styles.pressed,
+            {/* 1. Weather pill (hidden if denied/unavailable) + 2. Brand header + Get started */}
+            <View>
+              <FadeInUp style={styles.topSection}>
+                {weather ? (
+                  <View
+                    style={[
+                      styles.weatherPill,
+                      { backgroundColor: colors.surface, borderColor: colors.border },
                     ]}
                   >
-                    <Text style={[styles.avatarText, { color: colors.onPrimary }]}>
-                      {initial}
-                    </Text>
-                  </Pressable>
-
-                  <View style={styles.brandBlock}>
+                    <Ionicons name={weather.icon} size={14} color={colors.accent} />
                     <Text
-                      style={[styles.greeting, { color: colors.textMuted }]}
+                      style={[styles.weatherText, { color: colors.textMuted }]}
                       numberOfLines={1}
                     >
-                      Hey {displayName},
-                    </Text>
-                    <Text style={[styles.brandTitle, { color: colors.text }]}>
-                      VESTRA
+                      {weather.text}
                     </Text>
                   </View>
-                </View>
+                ) : null}
 
-                <View style={styles.headerActions}>
-                  <Pressable
-                    onPress={() => Alert.alert("Notifications", "Coming soon")}
-                    accessibilityRole="button"
-                    accessibilityLabel="Notifications"
-                    style={({ pressed }) => [
-                      styles.iconCircle,
-                      {
-                        backgroundColor: colors.surface,
-                        borderColor: colors.border,
-                      },
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    <Ionicons
-                      name="notifications-outline"
-                      size={19}
-                      color={colors.text}
-                    />
-                  </Pressable>
+                <View style={styles.headerRow}>
+                  <View style={styles.headerLeft}>
+                    <Pressable
+                      onPress={() => router.navigate("/profile")}
+                      accessibilityRole="button"
+                      accessibilityLabel="Open profile"
+                      style={({ pressed }) => [
+                        styles.avatarButton,
+                        { backgroundColor: colors.primary },
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      {profile.avatarUri ? (
+                        <Image
+                          source={{ uri: profile.avatarUri }}
+                          style={styles.avatarImage}
+                        />
+                      ) : (
+                        <Text style={[styles.avatarText, { color: colors.onPrimary }]}>
+                          {initial}
+                        </Text>
+                      )}
+                    </Pressable>
 
-                  <Pressable
-                    onPress={() => Alert.alert("Search", "Coming soon")}
-                    accessibilityRole="button"
-                    accessibilityLabel="Search"
-                    style={({ pressed }) => [
-                      styles.iconCircle,
-                      {
-                        backgroundColor: colors.surface,
-                        borderColor: colors.border,
-                      },
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    <Ionicons name="search-outline" size={19} color={colors.text} />
-                  </Pressable>
+                    <View style={styles.brandBlock}>
+                      <Text
+                        style={[styles.greeting, { color: colors.textMuted }]}
+                        numberOfLines={1}
+                      >
+                        Hey {displayName},
+                      </Text>
+                      <Text style={[styles.brandTitle, { color: colors.text }]}>
+                        VESTRA
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.headerActions}>
+                    <Pressable
+                      onPress={() => Alert.alert("Notifications", "Coming soon")}
+                      accessibilityRole="button"
+                      accessibilityLabel="Notifications"
+                      style={({ pressed }) => [
+                        styles.iconCircle,
+                        {
+                          backgroundColor: colors.surface,
+                          borderColor: colors.border,
+                        },
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      <Ionicons
+                        name="notifications-outline"
+                        size={19}
+                        color={colors.text}
+                      />
+                    </Pressable>
+
+                    <Pressable
+                      onPress={() => Alert.alert("Search", "Coming soon")}
+                      accessibilityRole="button"
+                      accessibilityLabel="Search"
+                      style={({ pressed }) => [
+                        styles.iconCircle,
+                        {
+                          backgroundColor: colors.surface,
+                          borderColor: colors.border,
+                        },
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      <Ionicons name="search-outline" size={19} color={colors.text} />
+                    </Pressable>
+                  </View>
                 </View>
-              </View>
-            </FadeInUp>
+              </FadeInUp>
+
+              <GetStartedCard
+                items={items}
+                outfits={outfits}
+                itemsLoading={itemsLoading}
+                outfitsLoading={outfitsLoading}
+                onWeatherPermissionGranted={onWeatherPermissionGranted}
+              />
+            </View>
 
             {/* 3. Today's AI fit hero card */}
             <FadeInUp delay={60}>
@@ -1039,6 +1067,11 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",
+    overflow: "hidden",
+  },
+  avatarImage: {
+    width: 44,
+    height: 44,
   },
   avatarText: {
     fontSize: 18,

@@ -1,9 +1,13 @@
 
+import { Ionicons } from "@expo/vector-icons";
 import DateTimePicker from "@react-native-community/datetimepicker";
+import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import { useRef, useState, type ComponentRef } from "react";
 import {
   ActivityIndicator,
+  Alert,
+  Image,
   Platform,
   Pressable,
   ScrollView,
@@ -20,6 +24,13 @@ import {
   AVATAR_SIZE,
   useAvatarTransition,
 } from "@/transitions/AvatarTransition";
+
+const AVATAR_PICKER_OPTIONS: ImagePicker.ImagePickerOptions = {
+  mediaTypes: ["images"],
+  allowsEditing: true,
+  aspect: [1, 1],
+  quality: 0.85,
+};
 
 function parseDob(value?: string | null): Date | null {
   if (!value) return null;
@@ -49,6 +60,7 @@ export default function EditProfileScreen() {
 
   const [name, setName] = useState(profile.name);
   const [email, setEmail] = useState(profile.email);
+  const [avatarUri, setAvatarUri] = useState<string | undefined>(profile.avatarUri);
 
   const [username, setUsername] = useState(profile.username ?? "");
   const [phone, setPhone] = useState(profile.phone ?? "");
@@ -83,10 +95,30 @@ export default function EditProfileScreen() {
         fly({
           to: { x, y },
           letter: initial,
+          imageUri: avatarUri,
           onLanded: () => setLanded(true),
         });
       });
     }, 60);
+  }
+
+  async function pickAvatarFromGallery() {
+    const result = await ImagePicker.launchImageLibraryAsync(AVATAR_PICKER_OPTIONS);
+    if (!result.canceled && result.assets?.[0]?.uri) {
+      setAvatarUri(result.assets[0].uri);
+    }
+  }
+
+  async function takeAvatarPhoto() {
+    const permission = await ImagePicker.requestCameraPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert("Camera permission needed", "Allow camera access to take a photo.");
+      return;
+    }
+    const result = await ImagePicker.launchCameraAsync(AVATAR_PICKER_OPTIONS);
+    if (!result.canceled && result.assets?.[0]?.uri) {
+      setAvatarUri(result.assets[0].uri);
+    }
   }
 
   async function handleSave() {
@@ -116,6 +148,7 @@ export default function EditProfileScreen() {
         gender,
         location: location.trim(),
         bio: bio.trim(),
+        avatarUri,
       });
 
       router.back();
@@ -150,7 +183,10 @@ export default function EditProfileScreen() {
       keyboardShouldPersistTaps="handled"
     >
       <View style={styles.avatarWrap}>
-        <View
+        <Pressable
+          onPress={() => void pickAvatarFromGallery()}
+          accessibilityRole="button"
+          accessibilityLabel="Change profile photo"
           ref={anchorRef}
           collapsable={false}
           onLayout={startFlight}
@@ -162,9 +198,54 @@ export default function EditProfileScreen() {
             },
           ]}
         >
-          <Text style={[styles.avatarText, { color: colors.onPrimary }]}>
-            {initial}
-          </Text>
+          {avatarUri ? (
+            <Image source={{ uri: avatarUri }} style={styles.avatarImage} />
+          ) : (
+            <Text style={[styles.avatarText, { color: colors.onPrimary }]}>
+              {initial}
+            </Text>
+          )}
+        </Pressable>
+
+        <View style={styles.avatarActions}>
+          <Pressable
+            onPress={() => void pickAvatarFromGallery()}
+            style={[
+              styles.avatarActionBtn,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Ionicons name="images-outline" size={14} color={colors.text} />
+            <Text style={[styles.avatarActionText, { color: colors.text }]}>
+              Gallery
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => void takeAvatarPhoto()}
+            style={[
+              styles.avatarActionBtn,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Ionicons name="camera-outline" size={14} color={colors.text} />
+            <Text style={[styles.avatarActionText, { color: colors.text }]}>
+              Camera
+            </Text>
+          </Pressable>
+          {avatarUri ? (
+            <Pressable
+              onPress={() => setAvatarUri(undefined)}
+              style={[
+                styles.avatarActionBtn,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <Ionicons name="trash-outline" size={14} color={colors.danger} />
+              <Text style={[styles.avatarActionText, { color: colors.danger }]}>
+                Remove
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
       </View>
 
@@ -352,6 +433,7 @@ const styles = StyleSheet.create({
   avatarWrap: {
     alignItems: "center",
     paddingVertical: 8,
+    gap: 12,
   },
   avatar: {
     width: AVATAR_SIZE,
@@ -359,9 +441,33 @@ const styles = StyleSheet.create({
     borderRadius: AVATAR_SIZE / 2,
     alignItems: "center",
     justifyContent: "center",
+    overflow: "hidden",
+  },
+  avatarImage: {
+    width: AVATAR_SIZE,
+    height: AVATAR_SIZE,
   },
   avatarText: {
     fontSize: 32,
+    fontWeight: "600",
+  },
+  avatarActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  avatarActionBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  avatarActionText: {
+    fontSize: 13,
     fontWeight: "600",
   },
   form: {

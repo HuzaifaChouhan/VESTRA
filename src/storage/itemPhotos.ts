@@ -13,6 +13,10 @@ export function getItemPhotoPath(userId: string, itemId: string) {
   return `${userId}/${itemId}.jpg`;
 }
 
+export function getProfileAvatarPath(userId: string) {
+  return `${userId}/avatar-${Date.now()}.jpg`;
+}
+
 async function readBytesForUpload(uri: string): Promise<ArrayBuffer> {
   if (Platform.OS === "web") {
     const response = await fetch(uri);
@@ -21,23 +25,23 @@ async function readBytesForUpload(uri: string): Promise<ArrayBuffer> {
   return await new File(uri).arrayBuffer();
 }
 
-export async function uploadItemPhoto(
-  userId: string,
-  itemId: string,
-  localUri: string
+async function compressAndUploadJpeg(
+  path: string,
+  localUri: string,
+  maxDimension: number,
+  quality: number
 ): Promise<string> {
   const rendered = await ImageManipulator.manipulate(localUri, {
-    maxWidth: MAX_DIMENSION,
-    maxHeight: MAX_DIMENSION,
+    maxWidth: maxDimension,
+    maxHeight: maxDimension,
   }).renderAsync();
 
   const compressed = await rendered.saveAsync({
     format: SaveFormat.JPEG,
-    compress: JPEG_QUALITY,
+    compress: quality,
   });
 
   const bytes = await readBytesForUpload(compressed.uri);
-  const path = getItemPhotoPath(userId, itemId);
 
   const { error } = await supabase.storage
     .from(BUCKET)
@@ -51,6 +55,31 @@ export async function uploadItemPhoto(
   }
 
   return path;
+}
+
+export async function uploadItemPhoto(
+  userId: string,
+  itemId: string,
+  localUri: string
+): Promise<string> {
+  return compressAndUploadJpeg(
+    getItemPhotoPath(userId, itemId),
+    localUri,
+    MAX_DIMENSION,
+    JPEG_QUALITY
+  );
+}
+
+export async function uploadProfileAvatar(
+  userId: string,
+  localUri: string
+): Promise<string> {
+  return compressAndUploadJpeg(
+    getProfileAvatarPath(userId),
+    localUri,
+    600,
+    0.82
+  );
 }
 
 export async function deleteItemPhoto(path: string): Promise<void> {

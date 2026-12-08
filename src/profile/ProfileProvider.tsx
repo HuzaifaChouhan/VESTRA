@@ -8,6 +8,11 @@ import {
 
 import { useAuth } from "@/auth/AuthProvider";
 import { supabase } from "@/lib/supabase";
+import {
+  deleteItemPhoto,
+  getSignedItemPhotoUrl,
+  uploadProfileAvatar,
+} from "@/storage/itemPhotos";
 
 export type Profile = {
   name: string;
@@ -18,6 +23,8 @@ export type Profile = {
   gender?: string;
   location?: string;
   bio?: string;
+  avatarPath?: string | null;
+  avatarUri?: string;
 };
 
 const EMPTY_PROFILE: Profile = {
@@ -35,7 +42,11 @@ type ProfileRow = {
   gender: string | null;
   location: string | null;
   bio: string | null;
+  avatar_path: string | null;
 };
+
+const PROFILE_COLUMNS =
+  "id, email, name, username, phone, dob, gender, location, bio, avatar_path";
 
 type ProfileContextValue = {
   profile: Profile;
@@ -55,7 +66,7 @@ function fallbackProfileFromUser(user: NonNullable<ReturnType<typeof useAuth>["u
   };
 }
 
-function mapRowToProfile(row: ProfileRow): Profile {
+function mapRowToProfile(row: ProfileRow, avatarUri?: string): Profile {
   return {
     name: row.name ?? "",
     email: row.email ?? "",
@@ -65,6 +76,8 @@ function mapRowToProfile(row: ProfileRow): Profile {
     gender: row.gender ?? "",
     location: row.location ?? "",
     bio: row.bio ?? "",
+    avatarPath: row.avatar_path ?? null,
+    avatarUri,
   };
 }
 
@@ -92,7 +105,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
       try {
         const { data, error } = await supabase
           .from("profiles")
-          .select("id, email, name, username, phone, dob, gender, location, bio")
+          .select(PROFILE_COLUMNS)
           .eq("id", userId)
           .maybeSingle();
 
@@ -102,7 +115,13 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
           return;
         }
         if (data) {
-          setProfileState(mapRowToProfile(data as ProfileRow));
+          const row = data as ProfileRow;
+          const signedAvatarUri = row.avatar_path
+            ? await getSignedItemPhotoUrl(row.avatar_path)
+            : undefined;
+          if (!cancelled) {
+            setProfileState(mapRowToProfile(row, signedAvatarUri));
+          }
         }
       } finally {
         if (!cancelled) {
@@ -121,6 +140,29 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
       throw new Error("You must be signed in to update your profile.");
     }
 
+    let nextAvatarPath: string | null = profile.avatarPath ?? null;
+    let nextAvatarUri: string | undefined = profile.avatarUri;
+    let uploadedPath: string | null = null;
+    let pathToDeleteAfterSave: string | null = null;
+
+    if (next.avatarUri !== profile.avatarUri) {
+      if (next.avatarUri) {
+        uploadedPath = await uploadProfileAvatar(userId, next.avatarUri);
+        nextAvatarPath = uploadedPath;
+        nextAvatarUri =
+          (await getSignedItemPhotoUrl(uploadedPath)) ?? next.avatarUri;
+        if (profile.avatarPath && profile.avatarPath !== uploadedPath) {
+          pathToDeleteAfterSave = profile.avatarPath;
+        }
+      } else {
+        if (profile.avatarPath) {
+          pathToDeleteAfterSave = profile.avatarPath;
+        }
+        nextAvatarPath = null;
+        nextAvatarUri = undefined;
+      }
+    }
+
     const payload = {
       id: userId,
       name: next.name,
@@ -131,19 +173,27 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
       gender: next.gender ?? "",
       location: next.location ?? "",
       bio: next.bio ?? "",
+      avatar_path: nextAvatarPath,
     };
 
     const { data, error } = await supabase
       .from("profiles")
       .upsert(payload, { onConflict: "id" })
-      .select("id, email, name, username, phone, dob, gender, location, bio")
+      .select(PROFILE_COLUMNS)
       .single();
 
     if (error) {
+      if (uploadedPath) {
+        await deleteItemPhoto(uploadedPath);
+      }
       throw new Error(error.message);
     }
 
-    setProfileState(mapRowToProfile(data as ProfileRow));
+    if (pathToDeleteAfterSave) {
+      await deleteItemPhoto(pathToDeleteAfterSave);
+    }
+
+    setProfileState(mapRowToProfile(data as ProfileRow, nextAvatarUri));
   }
 
   return (

@@ -26,9 +26,13 @@ create table if not exists public.profiles (
   gender text not null default '',
   location text not null default '',
   bio text not null default '',
+  avatar_path text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.profiles
+  add column if not exists avatar_path text;
 
 drop trigger if exists profiles_set_updated_at on public.profiles;
 create trigger profiles_set_updated_at
@@ -77,6 +81,9 @@ create table if not exists public.items (
   updated_at timestamptz not null default now()
 );
 
+alter table public.items
+  add column if not exists is_favorite boolean not null default false;
+
 create index if not exists items_user_id_created_at_idx
   on public.items (user_id, created_at);
 
@@ -95,6 +102,9 @@ create table if not exists public.outfits (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.items
+  add column if not exists is_favorite boolean not null default false;
 
 create index if not exists outfits_user_id_created_at_idx
   on public.outfits (user_id, created_at);
@@ -267,7 +277,7 @@ create policy "Users can delete their own outfit items"
     )
   );
 
--- 8. Private Storage bucket for item photos
+-- 8. Private Storage bucket for item photos and profile avatars
 insert into storage.buckets (id, name, public)
 values ('item-photos', 'item-photos', false)
 on conflict (id) do update set public = false;
@@ -312,3 +322,29 @@ create policy "Users can delete their own item photos"
     bucket_id = 'item-photos'
     and (storage.foldername(name))[1] = (select auth.uid()::text)
   );
+
+-- 9. Account Deletion Function
+-- The mobile app only uses the public anon key, so it cannot directly delete from auth.users.
+-- This function runs with SECURITY DEFINER and a locked search_path, verifies auth.uid(),
+-- and only ever deletes the currently signed-in user's own account.
+-- Profiles, items, outfits, and outfit_items use ON DELETE CASCADE, so deleting the
+-- auth.users row removes all database rows for that user (the app deletes storage files first).
+create or replace function public.delete_my_account()
+returns void
+language plpgsql
+security definer
+set search_path = public, auth
+as $$
+declare
+  current_user_id uuid := auth.uid();
+begin
+  if current_user_id is null then
+    raise exception 'Not authenticated';
+  end if;
+
+  delete from auth.users where id = current_user_id;
+end;
+$$;
+
+revoke all on function public.delete_my_account() from public;
+grant execute on function public.delete_my_account() to authenticated;

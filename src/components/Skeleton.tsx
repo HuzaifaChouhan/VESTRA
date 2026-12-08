@@ -140,8 +140,8 @@ export function Skeleton({
     }
   };
 
-  const baseColor = isDark ? "#2C272E" : "#E4DDD0";
-  const highlightRgb = isDark ? "255, 255, 255" : "255, 252, 247";
+  const baseColor = isDark ? "#2C272E" : "#E6E0D4";
+  const highlightRgb = isDark ? "255, 255, 255" : "253, 251, 247";
   const peakAlpha = isDark ? 0.1 : 0.62;
   const sweepWidth = Math.max(88, Math.round(measuredWidth * 0.55));
 

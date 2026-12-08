@@ -229,13 +229,13 @@ function OutfitsPage({
                     <View
                       style={[
                         styles.countBadge,
-                        { backgroundColor: colors.glassActive },
+                        { backgroundColor: colors.accentSoft },
                       ]}
                     >
                       <Text
                         style={[
                           styles.countBadgeText,
-                          { color: colors.primary },
+                          { color: colors.accentText },
                         ]}
                       >
                         {outfits.length}

@@ -186,10 +186,12 @@ export default function SignUpScreen() {
             <View
               style={[
                 styles.noticeBox,
-                { backgroundColor: colors.glassActive, borderColor: colors.primary },
+                { backgroundColor: colors.accentSoft, borderColor: colors.accent },
               ]}
             >
-              <Text style={[styles.noticeText, { color: colors.text }]}>{notice}</Text>
+              <Text style={[styles.noticeText, { color: colors.accentText }]}>
+                {notice}
+              </Text>
             </View>
           )}
 

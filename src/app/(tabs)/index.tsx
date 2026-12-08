@@ -87,9 +87,9 @@ function HomeSectionHeader({
         <Text style={[styles.sectionTitle, { color: colors.text }]}>{title}</Text>
         {typeof count === "number" ? (
           <View
-            style={[styles.countBadge, { backgroundColor: colors.glassActive }]}
+            style={[styles.countBadge, { backgroundColor: colors.accentSoft }]}
           >
-            <Text style={[styles.countBadgeText, { color: colors.primary }]}>
+            <Text style={[styles.countBadgeText, { color: colors.accentText }]}>
               {count}
             </Text>
           </View>

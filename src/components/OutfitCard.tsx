@@ -132,7 +132,7 @@ export function OutfitCard({
   const cardBackground = featured
     ? isDark
       ? "rgba(160, 116, 245, 0.14)"
-      : "#F1ECFB"
+      : colors.glassActive
     : colors.surface;
   const cardBorder = featured
     ? isDark
@@ -209,7 +209,7 @@ export function OutfitCard({
             {
               backgroundColor: isDark
                 ? "rgba(30, 26, 30, 0.82)"
-                : "rgba(251, 248, 241, 0.92)",
+                : "rgba(253, 251, 247, 0.92)",
               borderColor: colors.border,
             },
             pressed && styles.heartPressed,

@@ -32,9 +32,13 @@ import type { Outfit, WardrobeItem } from "@/constants/wardrobe";
 import { useProfile } from "@/profile/ProfileProvider";
 import { useTheme } from "@/theme/ThemeProvider";
 
-const DISMISS_KEY_PREFIX = "vestra.getStartedDismissed.v1:";
+const STORAGE_KEY_PREFIX = "vestra.getStartedDismissed.v1:";
 const CARD_GAP = 22;
 const CELEBRATION_MS = 1500;
+const COLLAPSE_MS = 300;
+
+type PersistedStatus = "open" | "completed" | "dismissed";
+type CardPhase = "open" | "celebrating" | "collapsing" | "exited";
 
 type GetStartedCardProps = {
   items: WardrobeItem[];
@@ -54,18 +58,24 @@ type StepConfig = {
 
 const CONFETTI_PARTICLES = [
   { angleDeg: -150, dist: 86, size: 7, delay: 0, colorKey: "primary" },
-  { angleDeg: -125, dist: 102, size: 8, delay: 40, colorKey: "accent" },
-  { angleDeg: -100, dist: 76, size: 6, delay: 20, colorKey: "pink" },
-  { angleDeg: -75, dist: 106, size: 8, delay: 50, colorKey: "mint" },
+  { angleDeg: -125, dist: 102, size: 8, delay: 40, colorKey: "sage" },
+  { angleDeg: -100, dist: 76, size: 6, delay: 20, colorKey: "lavender" },
+  { angleDeg: -75, dist: 106, size: 8, delay: 50, colorKey: "sageDeep" },
   { angleDeg: -45, dist: 92, size: 7, delay: 15, colorKey: "primary" },
-  { angleDeg: -20, dist: 82, size: 6, delay: 60, colorKey: "accent" },
-  { angleDeg: 15, dist: 94, size: 7, delay: 30, colorKey: "mint" },
-  { angleDeg: 45, dist: 78, size: 6, delay: 45, colorKey: "pink" },
-  { angleDeg: 135, dist: 84, size: 7, delay: 25, colorKey: "accent" },
+  { angleDeg: -20, dist: 82, size: 6, delay: 60, colorKey: "sage" },
+  { angleDeg: 15, dist: 94, size: 7, delay: 30, colorKey: "sageDeep" },
+  { angleDeg: 45, dist: 78, size: 6, delay: 45, colorKey: "lavender" },
+  { angleDeg: 135, dist: 84, size: 7, delay: 25, colorKey: "sage" },
   { angleDeg: 162, dist: 92, size: 6, delay: 55, colorKey: "primary" },
-  { angleDeg: -168, dist: 72, size: 6, delay: 35, colorKey: "mint" },
+  { angleDeg: -168, dist: 72, size: 6, delay: 35, colorKey: "sageDeep" },
   { angleDeg: 28, dist: 110, size: 8, delay: 10, colorKey: "primary" },
 ] as const;
+
+function parseStoredStatus(raw: string | null): PersistedStatus {
+  if (raw === "completed") return "completed";
+  if (raw === "dismissed" || raw === "true") return "dismissed";
+  return "open";
+}
 
 function ConfettiPiece({
   angleDeg,
@@ -162,14 +172,14 @@ function CelebrationState() {
   const particlePalette = useMemo(
     () => ({
       primary: colors.primary,
-      accent: colors.accent,
-      pink: isDark ? "#F472B6" : "#EC4899",
-      mint: isDark ? "#4ADE80" : "#16A34A",
+      sage: colors.accent,
+      lavender: isDark ? "#C4A8FA" : "#8F67DF",
+      sageDeep: colors.accentText,
     }),
-    [colors.accent, colors.primary, isDark]
+    [colors.accent, colors.accentText, colors.primary, isDark]
   );
 
-  const glowHex = colors.primary;
+  const glowHex = colors.accent;
 
   return (
     <View style={styles.celebrationWrap}>
@@ -212,11 +222,14 @@ function CelebrationState() {
         <Animated.View
           style={[
             styles.celebrationBadge,
-            { backgroundColor: colors.primary },
+            {
+              backgroundColor: colors.accentSoft,
+              borderColor: colors.accent,
+            },
             badgeStyle,
           ]}
         >
-          <Ionicons name="checkmark" size={28} color={colors.onPrimary} />
+          <Ionicons name="checkmark" size={28} color={colors.accentText} />
         </Animated.View>
       </View>
 
@@ -233,7 +246,8 @@ function CelebrationState() {
 /**
  * Onboarding checklist displayed on Home for users with incomplete setup steps.
  * Computes completion purely from real wardrobe/profile/location state, never
- * flashes before data resolves, and collapses smoothly when dismissed or finished.
+ * flashes before data resolves, persists "completed" or "dismissed" per user id,
+ * and celebrates briefly before collapsing smoothly when 5/5 steps complete.
  */
 export function GetStartedCard({
   items,
@@ -246,19 +260,19 @@ export function GetStartedCard({
   const { profile, isLoading: profileLoading } = useProfile();
   const { colors, isDark } = useTheme();
 
-  const userId = user?.id ?? "guest";
-  const dismissKey = `${DISMISS_KEY_PREFIX}${userId}`;
+  const userId = user?.id ?? null;
+  const storageKey = userId ? `${STORAGE_KEY_PREFIX}${userId}` : null;
 
-  const [dismissLoaded, setDismissLoaded] = useState(false);
-  const [isDismissed, setIsDismissed] = useState(false);
+  const [storageLoaded, setStorageLoaded] = useState(false);
+  const [storageStatus, setStorageStatus] = useState<PersistedStatus>("open");
   const [locationChecked, setLocationChecked] = useState(false);
   const [locationGranted, setLocationGranted] = useState(false);
-  const [isCelebrating, setIsCelebrating] = useState(false);
-  const [celebrationHeight, setCelebrationHeight] = useState<number | null>(null);
-  const [hasExited, setHasExited] = useState(false);
+  const [phase, setPhase] = useState<CardPhase>("open");
+  const [celebrationHeight, setCelebrationHeight] = useState<number | null>(
+    null
+  );
 
   const sawIncompleteRef = useRef(false);
-  const triggeredExitRef = useRef(false);
   const cardHeightRef = useRef<number | null>(null);
   const trackWidth = useSharedValue(0);
   const progressValue = useSharedValue(0);
@@ -266,39 +280,46 @@ export function GetStartedCard({
   const startHeight = useSharedValue(0);
   const collapseFactor = useSharedValue(1);
 
-  const persistDismiss = useCallback(() => {
-    void AsyncStorage.setItem(dismissKey, "true").catch(() => {});
-  }, [dismissKey]);
+  const persistStatus = useCallback(
+    (status: Exclude<PersistedStatus, "open">) => {
+      if (!storageKey) return;
+      void AsyncStorage.setItem(storageKey, status).catch(() => {});
+    },
+    [storageKey]
+  );
 
-  // Reset per-user state cleanly when switching accounts.
+  // Load and reset per-user status cleanly whenever the signed-in user changes.
   useEffect(() => {
     let cancelled = false;
     sawIncompleteRef.current = false;
-    triggeredExitRef.current = false;
-    setDismissLoaded(false);
-    setIsDismissed(false);
-    setIsCelebrating(false);
-    setHasExited(false);
+    setStorageLoaded(false);
+    setStorageStatus("open");
+    setPhase("open");
+    setCelebrationHeight(null);
     isCollapsing.value = 0;
     collapseFactor.value = 1;
 
-    AsyncStorage.getItem(dismissKey)
+    if (!storageKey) {
+      return;
+    }
+
+    AsyncStorage.getItem(storageKey)
       .then((value) => {
         if (!cancelled) {
-          setIsDismissed(value === "true");
-          setDismissLoaded(true);
+          setStorageStatus(parseStoredStatus(value));
+          setStorageLoaded(true);
         }
       })
       .catch(() => {
         if (!cancelled) {
-          setDismissLoaded(true);
+          setStorageLoaded(true);
         }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [collapseFactor, dismissKey, isCollapsing]);
+  }, [collapseFactor, isCollapsing, storageKey]);
 
   const checkLocationPermission = useCallback(async () => {
     try {
@@ -431,31 +452,32 @@ export function GetStartedCard({
   const nextStepId = steps.find((step) => !step.done)?.id ?? null;
 
   const isHydrated =
-    Boolean(user) &&
+    Boolean(userId) &&
     !itemsLoading &&
     !outfitsLoading &&
     !profileLoading &&
-    dismissLoaded &&
+    storageLoaded &&
     locationChecked;
 
-  const beginCollapseExit = useCallback(() => {
-    if (triggeredExitRef.current) return;
-    triggeredExitRef.current = true;
-    setIsDismissed(true);
-    persistDismiss();
-
-    startHeight.value = cardHeightRef.current ?? 320;
-    isCollapsing.value = 1;
-    collapseFactor.value = withTiming(
-      0,
-      { duration: 300, easing: Easing.out(Easing.cubic) },
-      (finished) => {
-        if (finished) {
-          runOnJS(setHasExited)(true);
+  const beginCollapseExit = useCallback(
+    (status: Exclude<PersistedStatus, "open">) => {
+      persistStatus(status);
+      setStorageStatus(status);
+      startHeight.value = cardHeightRef.current ?? 320;
+      isCollapsing.value = 1;
+      setPhase("collapsing");
+      collapseFactor.value = withTiming(
+        0,
+        { duration: COLLAPSE_MS, easing: Easing.out(Easing.cubic) },
+        (finished) => {
+          if (finished) {
+            runOnJS(setPhase)("exited");
+          }
         }
-      }
-    );
-  }, [collapseFactor, isCollapsing, persistDismiss, startHeight]);
+      );
+    },
+    [collapseFactor, isCollapsing, persistStatus, startHeight]
+  );
 
   // Smoothly animate progress bar fill on any count update.
   useEffect(() => {
@@ -466,53 +488,61 @@ export function GetStartedCard({
     });
   }, [completedCount, isHydrated, progressValue, totalCount]);
 
-  // Handle initial-complete vs just-finished transition without flashing.
+  // Detect initial 5/5 vs transitioning to 5/5 while viewing the card.
   useEffect(() => {
-    if (!isHydrated || isDismissed || hasExited) return;
+    if (!isHydrated || phase !== "open" || storageStatus !== "open") return;
 
     if (!allComplete) {
       sawIncompleteRef.current = true;
       return;
     }
 
+    // Persist "completed" immediately as soon as 5/5 is detected.
+    persistStatus("completed");
+    setStorageStatus("completed");
+
     if (!sawIncompleteRef.current) {
-      // Existing user already had every step done: keep completely hidden.
-      persistDismiss();
-      setIsDismissed(true);
-      setHasExited(true);
+      // User already had all 5 steps complete on load: never show or flash.
+      setPhase("exited");
       return;
     }
 
-    if (!isCelebrating && !triggeredExitRef.current) {
-      setCelebrationHeight(cardHeightRef.current);
-      setIsCelebrating(true);
-      persistDismiss();
-      const timer = setTimeout(() => {
-        beginCollapseExit();
-      }, CELEBRATION_MS);
-      return () => clearTimeout(timer);
-    }
-  }, [
-    allComplete,
-    beginCollapseExit,
-    hasExited,
-    isCelebrating,
-    isDismissed,
-    isHydrated,
-    persistDismiss,
-  ]);
+    setCelebrationHeight(cardHeightRef.current);
+    setPhase("celebrating");
+  }, [allComplete, isHydrated, persistStatus, phase, storageStatus]);
+
+  // Dedicated effect for celebration hold so setPhase("celebrating") cannot cancel it.
+  useEffect(() => {
+    if (phase !== "celebrating") return;
+    const timer = setTimeout(() => {
+      beginCollapseExit("completed");
+    }, CELEBRATION_MS);
+    return () => clearTimeout(timer);
+  }, [beginCollapseExit, phase]);
+
+  // Safety timeout in case a native animation callback is skipped during collapse.
+  useEffect(() => {
+    if (phase !== "collapsing") return;
+    const fallbackTimer = setTimeout(() => {
+      setPhase("exited");
+    }, COLLAPSE_MS + 100);
+    return () => clearTimeout(fallbackTimer);
+  }, [phase]);
 
   const handleDismiss = useCallback(() => {
-    if (triggeredExitRef.current) return;
-    beginCollapseExit();
-  }, [beginCollapseExit]);
+    if (phase !== "open") return;
+    beginCollapseExit("dismissed");
+  }, [beginCollapseExit, phase]);
 
-  const handleCardLayout = useCallback((event: LayoutChangeEvent) => {
-    const h = event.nativeEvent.layout.height;
-    if (h > 0 && isCollapsing.value === 0) {
-      cardHeightRef.current = h;
-    }
-  }, [isCollapsing]);
+  const handleCardLayout = useCallback(
+    (event: LayoutChangeEvent) => {
+      const h = event.nativeEvent.layout.height;
+      if (h > 0 && isCollapsing.value === 0) {
+        cardHeightRef.current = h;
+      }
+    },
+    [isCollapsing]
+  );
 
   const handleTrackLayout = useCallback(
     (event: LayoutChangeEvent) => {
@@ -542,12 +572,13 @@ export function GetStartedCard({
     width: trackWidth.value * progressValue.value,
   }));
 
-  // Do not render before all sources hydrate, or if already complete/dismissed.
-  if (hasExited || !isHydrated) {
+  if (phase === "exited") {
     return null;
   }
-  if (!isCelebrating && (isDismissed || (allComplete && !sawIncompleteRef.current))) {
-    return null;
+  if (phase === "open") {
+    if (!isHydrated || storageStatus !== "open" || allComplete) {
+      return null;
+    }
   }
 
   const highlightBorder = isDark
@@ -561,13 +592,13 @@ export function GetStartedCard({
           onLayout={handleCardLayout}
           style={[
             styles.card,
-            isCelebrating && celebrationHeight
+            phase !== "open" && celebrationHeight
               ? { minHeight: celebrationHeight, justifyContent: "center" }
               : null,
             { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
         >
-          {isCelebrating ? (
+          {phase === "celebrating" || phase === "collapsing" ? (
             <CelebrationState />
           ) : (
             <>
@@ -606,7 +637,7 @@ export function GetStartedCard({
                 <Animated.View
                   style={[
                     styles.progressFill,
-                    { backgroundColor: colors.primary },
+                    { backgroundColor: colors.accent },
                     progressFillStyle,
                   ]}
                 />
@@ -635,13 +666,16 @@ export function GetStartedCard({
                         <View
                           style={[
                             styles.checkCircleDone,
-                            { backgroundColor: colors.primary },
+                            {
+                              backgroundColor: colors.accentSoft,
+                              borderColor: colors.accent,
+                            },
                           ]}
                         >
                           <Ionicons
                             name="checkmark"
                             size={13}
-                            color={colors.onPrimary}
+                            color={colors.accentText}
                           />
                         </View>
                       ) : (
@@ -777,6 +811,7 @@ const styles = StyleSheet.create({
     width: 22,
     height: 22,
     borderRadius: 11,
+    borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -836,6 +871,7 @@ const styles = StyleSheet.create({
     width: 54,
     height: 54,
     borderRadius: 27,
+    borderWidth: 1.5,
     alignItems: "center",
     justifyContent: "center",
   },

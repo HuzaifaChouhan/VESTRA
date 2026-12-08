@@ -159,7 +159,7 @@ export default function ItemDetailScreen() {
   const floatingTop = insets.top + 12;
 
   const floatingBtnStyle = {
-    backgroundColor: isDark ? "rgba(30, 26, 30, 0.82)" : "rgba(251, 248, 241, 0.90)",
+    backgroundColor: isDark ? "rgba(30, 26, 30, 0.82)" : "rgba(253, 251, 247, 0.92)",
     borderColor: colors.border,
   };
 

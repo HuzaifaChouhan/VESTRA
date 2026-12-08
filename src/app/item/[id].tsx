@@ -32,7 +32,15 @@ export default function ItemDetailScreen() {
   const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const { height: screenHeight } = useWindowDimensions();
-  const { items, isLoading, error, refreshItems, updateItem, deleteItem } = useWardrobe();
+  const {
+    items,
+    isLoading,
+    error,
+    refreshItems,
+    updateItem,
+    deleteItem,
+    toggleFavorite,
+  } = useWardrobe();
 
   const [isEditing, setIsEditing] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -343,6 +351,26 @@ export default function ItemDetailScreen() {
         </Pressable>
 
         <View style={styles.topRightActions}>
+          <Pressable
+            onPress={() => void toggleFavorite(item.id)}
+            accessibilityRole="button"
+            accessibilityLabel={
+              item.isFavorite ? "Remove from favorites" : "Add to favorites"
+            }
+            accessibilityState={{ selected: Boolean(item.isFavorite) }}
+            style={({ pressed }) => [
+              styles.circleButton,
+              floatingBtnStyle,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Ionicons
+              name={item.isFavorite ? "heart" : "heart-outline"}
+              size={20}
+              color={item.isFavorite ? "#EE5D6C" : colors.text}
+            />
+          </Pressable>
+
           <Pressable
             onPress={() => setIsEditing(true)}
             accessibilityRole="button"

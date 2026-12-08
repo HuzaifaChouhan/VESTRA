@@ -1,15 +1,15 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import {
   Alert,
   FlatList,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+import { GestureDetector } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
@@ -20,14 +20,17 @@ import {
 } from "@/components/CardSkeletons";
 import { FadeInUp } from "@/components/FadeInUp";
 import {
+  PullToRefresh,
+  usePullToRefreshList,
+} from "@/components/PullToRefresh";
+import {
   FadeInImage,
   SkeletonCrossfade,
   useDelayedLoading,
 } from "@/components/Skeleton";
-import { WardrobeRefreshIndicator } from "@/components/WardrobeRefreshIndicator";
 import { CATEGORY_ICONS } from "@/constants/itemOptions";
 import type { Outfit, WardrobeItem } from "@/constants/wardrobe";
-import { useWardrobeRefresh } from "@/hooks/useWardrobeRefresh";
+import { useLocalWeather } from "@/hooks/useLocalWeather";
 import { useOutfits } from "@/outfits/OutfitsProvider";
 import { useProfile } from "@/profile/ProfileProvider";
 import { useTabBarSpace } from "@/theme/layout";
@@ -42,6 +45,22 @@ const RECENT_ADDED_LABELS = [
   "Added 4d ago",
   "Added 1w ago",
 ] as const;
+
+function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return new Promise((resolve) => {
+    const id = setTimeout(() => resolve(fallback), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(id);
+        resolve(value);
+      },
+      () => {
+        clearTimeout(id);
+        resolve(fallback);
+      }
+    );
+  });
+}
 
 type HomeSectionHeaderProps = {
   title: string;
@@ -150,12 +169,51 @@ function PieceThumbnail({
 }
 
 export default function HomeScreen() {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const { refreshItems } = useWardrobe();
+  const { refreshOutfits } = useOutfits();
+  const { weather, refreshWeather } = useLocalWeather();
+
+  const handleRefresh = useCallback(async () => {
+    // Weather updates the pill whenever it's ready; don't make the user wait.
+    void refreshWeather(true);
+
+    const [itemsOk, outfitsOk] = await Promise.all([
+      withTimeout(refreshItems(), 8000, false),
+      withTimeout(refreshOutfits(), 8000, false),
+    ]);
+    if (!itemsOk || !outfitsOk) {
+      throw new Error("Could not refresh. Check your connection and try again.");
+    }
+  }, [refreshItems, refreshOutfits, refreshWeather]);
+
+  return (
+    <PullToRefresh
+      onRefresh={handleRefresh}
+      topInset={Math.max(insets.top, 12)}
+      style={[styles.container, { backgroundColor: colors.background }]}
+    >
+      <HomeFeed weather={weather} />
+    </PullToRefresh>
+  );
+}
+
+function HomeFeed({
+  weather,
+}: {
+  weather: ReturnType<typeof useLocalWeather>["weather"];
+}) {
+  const { colors, isDark } = useTheme();
   const { profile } = useProfile();
   const tabBarSpace = useTabBarSpace();
-  const { items, isLoading: itemsLoading, error: itemsError, refreshItems } =
-    useWardrobe();
+  const {
+    items,
+    isLoading: itemsLoading,
+    error: itemsError,
+    refreshItems,
+    toggleFavorite,
+  } = useWardrobe();
   const {
     outfits,
     isLoading: outfitsLoading,
@@ -163,11 +221,9 @@ export default function HomeScreen() {
     refreshOutfits,
   } = useOutfits();
 
-  const [likedItemIds, setLikedItemIds] = useState<Record<string, boolean>>({});
-
-  const refresh = useWardrobeRefresh(async () => {
-    await Promise.all([refreshItems(), refreshOutfits()]);
-  });
+  const verticalList = usePullToRefreshList();
+  const outfitsHorizontalList = usePullToRefreshList();
+  const itemsHorizontalList = usePullToRefreshList();
 
   const itemById = useMemo(() => {
     const map = new Map<string, WardrobeItem>();
@@ -189,8 +245,8 @@ export default function HomeScreen() {
     () =>
       heroOutfit
         ? heroOutfit.itemIds
-            .map((itemId) => itemById.get(itemId))
-            .filter((entry): entry is WardrobeItem => entry !== undefined)
+          .map((itemId) => itemById.get(itemId))
+          .filter((entry): entry is WardrobeItem => entry !== undefined)
         : [],
     [heroOutfit, itemById]
   );
@@ -206,31 +262,10 @@ export default function HomeScreen() {
   const heroCardBg = isDark ? "#4D2699" : colors.primary;
   const heroCardBorder = isDark ? "rgba(160, 116, 245, 0.36)" : "transparent";
 
-  const dominantColorLabel = useMemo(() => {
-    if (items.length === 0) return "Warm neutrals";
-    const counts = new Map<string, number>();
-    for (const item of items) {
-      counts.set(item.colorName, (counts.get(item.colorName) ?? 0) + 1);
-    }
-    let topColor = items[0].colorName;
-    let maxCount = 0;
-    for (const [colorName, count] of counts) {
-      if (count > maxCount) {
-        maxCount = count;
-        topColor = colorName;
-      }
-    }
-    return `Mostly ${topColor.toLowerCase()}`;
-  }, [items]);
-
   function resolvePieces(outfit: Outfit): WardrobeItem[] {
     return outfit.itemIds
       .map((id) => itemById.get(id))
       .filter((entry): entry is WardrobeItem => entry !== undefined);
-  }
-
-  function toggleLikedItem(itemId: string) {
-    setLikedItemIds((prev) => ({ ...prev, [itemId]: !prev[itemId] }));
   }
 
   function renderTiltedCollage() {
@@ -313,346 +348,409 @@ export default function HomeScreen() {
   }
 
   return (
-    <View
-      style={[styles.container, { backgroundColor: colors.background }]}
-      {...refresh.containerProps}
-    >
-      <WardrobeRefreshIndicator
-        isRefreshing={refresh.isRefreshing}
-        isPulling={refresh.isPulling}
-        isArmed={refresh.isArmed}
-        pullProgress={refresh.pullProgress}
-      />
-
-      <ScrollView
-        style={styles.container}
-        contentContainerStyle={[
-          styles.content,
-          {
-            paddingTop: Math.max(insets.top, 12) + 6,
-            paddingBottom: tabBarSpace,
-          },
-        ]}
+    <GestureDetector gesture={verticalList.listGesture}>
+      <FlatList
+        data={[]}
+        keyExtractor={(_, index) => String(index)}
+        renderItem={() => null}
+        overScrollMode="never"
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
-        {...refresh.scrollProps}
-      >
-        {/* 1. Weather pill + 2. Brand header */}
-        <FadeInUp style={styles.topSection}>
-          <View
-            style={[
-              styles.weatherPill,
-              { backgroundColor: colors.surface, borderColor: colors.border },
-            ]}
-          >
-            <Ionicons name="sunny-outline" size={14} color={colors.accent} />
-            <Text
-              style={[styles.weatherText, { color: colors.textMuted }]}
-              numberOfLines={1}
-            >
-              22°C · Sunny · Light jacket recommended
-            </Text>
-          </View>
-
-          <View style={styles.headerRow}>
-            <View style={styles.headerLeft}>
-              <Pressable
-                onPress={() => router.navigate("/profile")}
-                accessibilityRole="button"
-                accessibilityLabel="Open profile"
-                style={({ pressed }) => [
-                  styles.avatarButton,
-                  { backgroundColor: colors.primary },
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Text style={[styles.avatarText, { color: colors.onPrimary }]}>
-                  {initial}
-                </Text>
-              </Pressable>
-
-              <View style={styles.brandBlock}>
-                <Text
-                  style={[styles.greeting, { color: colors.textMuted }]}
-                  numberOfLines={1}
+        scrollEventThrottle={16}
+        onScroll={verticalList.onScroll}
+        contentContainerStyle={{
+          paddingTop: 6,
+          paddingBottom: tabBarSpace,
+        }}
+        ListHeaderComponent={
+          <View style={styles.sections}>
+            {/* 1. Weather pill (hidden if denied/unavailable) + 2. Brand header */}
+            <FadeInUp style={styles.topSection}>
+              {weather ? (
+                <View
+                  style={[
+                    styles.weatherPill,
+                    { backgroundColor: colors.surface, borderColor: colors.border },
+                  ]}
                 >
-                  Hey {displayName},
-                </Text>
-                <Text style={[styles.brandTitle, { color: colors.text }]}>
-                  VESTRA
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.headerActions}>
-              <Pressable
-                onPress={() => router.push("/notifications")}
-                accessibilityRole="button"
-                accessibilityLabel="Notifications"
-                style={({ pressed }) => [
-                  styles.iconCircle,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor: colors.border,
-                  },
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Ionicons
-                  name="notifications-outline"
-                  size={19}
-                  color={colors.text}
-                />
-              </Pressable>
-
-              <Pressable
-                onPress={() => router.navigate("/wardrobe")}
-                accessibilityRole="button"
-                accessibilityLabel="Search wardrobe"
-                style={({ pressed }) => [
-                  styles.iconCircle,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor: colors.border,
-                  },
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Ionicons name="search-outline" size={19} color={colors.text} />
-              </Pressable>
-            </View>
-          </View>
-        </FadeInUp>
-
-        {/* 3. Today's AI fit hero card */}
-        <FadeInUp delay={60}>
-          <SkeletonCrossfade
-            isLoading={showOutfitsLoading}
-            showSkeleton={showOutfitsSkeleton}
-            accessibilityLabel="Loading today's fit"
-            style={showOutfitsLoading ? styles.heroPlaceholder : undefined}
-            skeleton={<HeroFitSkeleton />}
-          >
-            {outfitsError && outfits.length === 0 ? (
-              <View
-                style={[
-                  styles.emptyCard,
-                  { backgroundColor: colors.surface, borderColor: colors.danger },
-                ]}
-              >
-                <Text style={[styles.emptyTitle, { color: colors.text }]}>
-                  Could not load today&apos;s fit
-                </Text>
-                <Text style={[styles.emptySub, { color: colors.textMuted }]}>
-                  {outfitsError}
-                </Text>
-                <Pressable
-                  onPress={() => void refreshOutfits()}
-                  style={[styles.retryButton, { backgroundColor: colors.primary }]}
-                >
-                  <Text style={[styles.retryText, { color: colors.onPrimary }]}>
-                    Retry
+                  <Ionicons name={weather.icon} size={14} color={colors.accent} />
+                  <Text
+                    style={[styles.weatherText, { color: colors.textMuted }]}
+                    numberOfLines={1}
+                  >
+                    {weather.text}
                   </Text>
-                </Pressable>
-              </View>
-            ) : heroOutfit ? (
-              <Pressable
-                onPress={() =>
-                  router.push({
-                    pathname: "/outfit/[id]",
-                    params: { id: heroOutfit.id },
-                  })
-                }
-                style={({ pressed }) => [
-                  styles.heroCard,
-                  {
-                    backgroundColor: heroCardBg,
-                    borderColor: heroCardBorder,
-                  },
-                  pressed && styles.pressed,
-                ]}
-              >
-                <View style={styles.heroTopRow}>
-                  <View style={styles.heroLabelPill}>
-                    <Ionicons name="sparkles" size={12} color="#FBF8F1" />
-                    <Text style={styles.heroLabelText}>TODAY&apos;S AI FIT</Text>
-                  </View>
+                </View>
+              ) : null}
 
-                  <View style={styles.matchBadge}>
-                    <Text style={styles.matchBadgeText}>96% match</Text>
+              <View style={styles.headerRow}>
+                <View style={styles.headerLeft}>
+                  <Pressable
+                    onPress={() => router.navigate("/profile")}
+                    accessibilityRole="button"
+                    accessibilityLabel="Open profile"
+                    style={({ pressed }) => [
+                      styles.avatarButton,
+                      { backgroundColor: colors.primary },
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <Text style={[styles.avatarText, { color: colors.onPrimary }]}>
+                      {initial}
+                    </Text>
+                  </Pressable>
+
+                  <View style={styles.brandBlock}>
+                    <Text
+                      style={[styles.greeting, { color: colors.textMuted }]}
+                      numberOfLines={1}
+                    >
+                      Hey {displayName},
+                    </Text>
+                    <Text style={[styles.brandTitle, { color: colors.text }]}>
+                      VESTRA
+                    </Text>
                   </View>
                 </View>
 
-                <View style={styles.heroBody}>
-                  <View style={styles.heroTextCol}>
-                    <Text style={styles.heroTitle} numberOfLines={2}>
-                      {heroOutfit.name}
+                <View style={styles.headerActions}>
+                  <Pressable
+                    onPress={() => Alert.alert("Notifications", "Coming soon")}
+                    accessibilityRole="button"
+                    accessibilityLabel="Notifications"
+                    style={({ pressed }) => [
+                      styles.iconCircle,
+                      {
+                        backgroundColor: colors.surface,
+                        borderColor: colors.border,
+                      },
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <Ionicons
+                      name="notifications-outline"
+                      size={19}
+                      color={colors.text}
+                    />
+                  </Pressable>
+
+                  <Pressable
+                    onPress={() => Alert.alert("Search", "Coming soon")}
+                    accessibilityRole="button"
+                    accessibilityLabel="Search"
+                    style={({ pressed }) => [
+                      styles.iconCircle,
+                      {
+                        backgroundColor: colors.surface,
+                        borderColor: colors.border,
+                      },
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <Ionicons name="search-outline" size={19} color={colors.text} />
+                  </Pressable>
+                </View>
+              </View>
+            </FadeInUp>
+
+            {/* 3. Today's AI fit hero card */}
+            <FadeInUp delay={60}>
+              <SkeletonCrossfade
+                isLoading={showOutfitsLoading}
+                showSkeleton={showOutfitsSkeleton}
+                accessibilityLabel="Loading today's fit"
+                style={showOutfitsLoading ? styles.heroPlaceholder : undefined}
+                skeleton={<HeroFitSkeleton />}
+              >
+                {outfitsError && outfits.length === 0 ? (
+                  <View
+                    style={[
+                      styles.emptyCard,
+                      { backgroundColor: colors.surface, borderColor: colors.danger },
+                    ]}
+                  >
+                    <Text style={[styles.emptyTitle, { color: colors.text }]}>
+                      Could not load today&apos;s fit
                     </Text>
-                    <Text style={styles.heroSub} numberOfLines={1}>
-                      {heroOutfit.occasion} · {heroPieces.length}{" "}
-                      {heroPieces.length === 1 ? "piece" : "pieces"}
+                    <Text style={[styles.emptySub, { color: colors.textMuted }]}>
+                      {outfitsError}
+                    </Text>
+                    <Pressable
+                      onPress={() => void refreshOutfits()}
+                      style={[styles.retryButton, { backgroundColor: colors.primary }]}
+                    >
+                      <Text style={[styles.retryText, { color: colors.onPrimary }]}>
+                        Retry
+                      </Text>
+                    </Pressable>
+                  </View>
+                ) : heroOutfit ? (
+                  <Pressable
+                    onPress={() =>
+                      router.push({
+                        pathname: "/outfit/[id]",
+                        params: { id: heroOutfit.id },
+                      })
+                    }
+                    style={({ pressed }) => [
+                      styles.heroCard,
+                      {
+                        backgroundColor: heroCardBg,
+                        borderColor: heroCardBorder,
+                      },
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <View style={styles.heroTopRow}>
+                      <View style={styles.heroLabelPill}>
+                        <Ionicons name="sparkles" size={12} color="#FBF8F1" />
+                        <Text style={styles.heroLabelText}>TODAY&apos;S AI FIT</Text>
+                      </View>
+                    </View>
+
+                    <View style={styles.heroBody}>
+                      <View style={styles.heroTextCol}>
+                        <Text style={styles.heroTitle} numberOfLines={2}>
+                          {heroOutfit.name}
+                        </Text>
+                        <Text style={styles.heroSub} numberOfLines={1}>
+                          {heroOutfit.occasion} · {heroPieces.length}{" "}
+                          {heroPieces.length === 1 ? "piece" : "pieces"}
+                        </Text>
+
+                        <Pressable
+                          onPress={() =>
+                            Alert.alert("Today's AI fit", "Coming soon")
+                          }
+                          accessibilityRole="button"
+                          style={({ pressed }) => [
+                            styles.wearTodayButton,
+                            pressed && styles.pressed,
+                          ]}
+                        >
+                          <Ionicons
+                            name="checkmark-circle-outline"
+                            size={16}
+                            color="#4D2699"
+                          />
+                          <Text style={styles.wearTodayText}>Wear today</Text>
+                        </Pressable>
+                      </View>
+
+                      {renderTiltedCollage()}
+                    </View>
+                  </Pressable>
+                ) : (
+                  <View
+                    style={[
+                      styles.heroCard,
+                      {
+                        backgroundColor: heroCardBg,
+                        borderColor: heroCardBorder,
+                      },
+                    ]}
+                  >
+                    <View style={styles.heroTopRow}>
+                      <View style={styles.heroLabelPill}>
+                        <Ionicons name="sparkles" size={12} color="#FBF8F1" />
+                        <Text style={styles.heroLabelText}>TODAY&apos;S AI FIT</Text>
+                      </View>
+                    </View>
+
+                    <Text style={styles.heroEmptyTitle}>
+                      Create your first outfit
+                    </Text>
+                    <Text style={styles.heroSub}>
+                      Put together pieces from your wardrobe to feature your daily fit
+                      right here.
                     </Text>
 
                     <Pressable
-                      onPress={() =>
-                        Alert.alert("Today's AI fit", "Coming soon")
-                      }
+                      onPress={() => router.push("/create-outfit")}
                       accessibilityRole="button"
                       style={({ pressed }) => [
                         styles.wearTodayButton,
                         pressed && styles.pressed,
                       ]}
                     >
-                      <Ionicons
-                        name="checkmark-circle-outline"
-                        size={16}
-                        color="#4D2699"
-                      />
-                      <Text style={styles.wearTodayText}>Wear today</Text>
+                      <Ionicons name="add-circle-outline" size={16} color="#4D2699" />
+                      <Text style={styles.wearTodayText}>Create outfit</Text>
                     </Pressable>
                   </View>
+                )}
+              </SkeletonCrossfade>
+            </FadeInUp>
 
-                  {renderTiltedCollage()}
-                </View>
-              </Pressable>
-            ) : (
-              <View
-                style={[
-                  styles.heroCard,
-                  {
-                    backgroundColor: heroCardBg,
-                    borderColor: heroCardBorder,
-                  },
-                ]}
-              >
-                <View style={styles.heroTopRow}>
-                  <View style={styles.heroLabelPill}>
-                    <Ionicons name="sparkles" size={12} color="#FBF8F1" />
-                    <Text style={styles.heroLabelText}>TODAY&apos;S AI FIT</Text>
+            {/* 4. Recent outfits */}
+            <FadeInUp delay={120}>
+              <SkeletonCrossfade
+                isLoading={showOutfitsLoading}
+                showSkeleton={showOutfitsSkeleton}
+                accessibilityLabel="Loading recent outfits"
+                style={showOutfitsLoading ? styles.outfitsPlaceholder : undefined}
+                skeleton={
+                  <View>
+                    <SectionHeaderSkeleton />
+                    <View style={[styles.hList, styles.skeletonRow]}>
+                      <OutfitCardSkeleton width={248} />
+                      <OutfitCardSkeleton width={170} />
+                    </View>
                   </View>
-                </View>
-
-                <Text style={styles.heroEmptyTitle}>
-                  Create your first outfit
-                </Text>
-                <Text style={styles.heroSub}>
-                  Put together pieces from your wardrobe to feature your daily fit
-                  right here.
-                </Text>
-
-                <Pressable
-                  onPress={() => router.push("/create-outfit")}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [
-                    styles.wearTodayButton,
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <Ionicons name="add-circle-outline" size={16} color="#4D2699" />
-                  <Text style={styles.wearTodayText}>Create outfit</Text>
-                </Pressable>
-              </View>
-            )}
-          </SkeletonCrossfade>
-        </FadeInUp>
-
-        {/* 4. Recent outfits */}
-        <FadeInUp delay={120}>
-          <SkeletonCrossfade
-            isLoading={showOutfitsLoading}
-            showSkeleton={showOutfitsSkeleton}
-            accessibilityLabel="Loading recent outfits"
-            style={showOutfitsLoading ? styles.outfitsPlaceholder : undefined}
-            skeleton={
-              <View>
-                <SectionHeaderSkeleton />
-                <View style={[styles.hList, styles.skeletonRow]}>
-                  <OutfitCardSkeleton width={248} />
-                  <OutfitCardSkeleton width={170} />
-                </View>
-              </View>
-            }
-          >
-            <HomeSectionHeader
-              title="Recent outfits"
-              count={outfits.length}
-              actionLabel="See all"
-              onAction={() => router.navigate("/outfits")}
-            />
-
-            {outfitsError && recentOutfits.length === 0 ? (
-              <View
-                style={[
-                  styles.emptyCard,
-                  { backgroundColor: colors.surface, borderColor: colors.danger },
-                ]}
+                }
               >
-                <Text style={[styles.emptyTitle, { color: colors.text }]}>
-                  Could not load outfits
-                </Text>
-                <Text style={[styles.emptySub, { color: colors.textMuted }]}>
-                  {outfitsError}
-                </Text>
-                <Pressable
-                  onPress={() => void refreshOutfits()}
-                  style={[styles.retryButton, { backgroundColor: colors.primary }]}
-                >
-                  <Text style={[styles.retryText, { color: colors.onPrimary }]}>
-                    Retry
-                  </Text>
-                </Pressable>
-              </View>
-            ) : recentOutfits.length > 0 ? (
-              <FlatList
-                horizontal
-                data={recentOutfits}
-                keyExtractor={(outfit) => outfit.id}
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.hList}
-                renderItem={({ item: outfit, index }) => {
-                  const pieces = resolvePieces(outfit);
-                  const isFeatured = index === 0;
+                <HomeSectionHeader
+                  title="Recent outfits"
+                  count={outfits.length}
+                  actionLabel="See all"
+                  onAction={() => router.navigate("/outfits")}
+                />
 
-                  if (isFeatured) {
-                    const stackPieces = pieces.slice(0, 4);
-                    return (
-                      <Pressable
-                        onPress={() =>
-                          router.push({
-                            pathname: "/outfit/[id]",
-                            params: { id: outfit.id },
-                          })
-                        }
-                        style={({ pressed }) => [
-                          styles.featuredOutfitCard,
-                          {
-                            backgroundColor: colors.surface,
-                            borderColor: colors.border,
-                          },
-                          pressed && styles.cardPressed,
-                        ]}
-                      >
-                        <View style={styles.featuredTopRow}>
-                          <View style={styles.stackedThumbs}>
-                            {stackPieces.length > 0 ? (
-                              stackPieces.map((piece, pieceIdx) => (
-                                <View
+                {outfitsError && recentOutfits.length === 0 ? (
+                  <View
+                    style={[
+                      styles.emptyCard,
+                      { backgroundColor: colors.surface, borderColor: colors.danger },
+                    ]}
+                  >
+                    <Text style={[styles.emptyTitle, { color: colors.text }]}>
+                      Could not load outfits
+                    </Text>
+                    <Text style={[styles.emptySub, { color: colors.textMuted }]}>
+                      {outfitsError}
+                    </Text>
+                    <Pressable
+                      onPress={() => void refreshOutfits()}
+                      style={[styles.retryButton, { backgroundColor: colors.primary }]}
+                    >
+                      <Text style={[styles.retryText, { color: colors.onPrimary }]}>
+                        Retry
+                      </Text>
+                    </Pressable>
+                  </View>
+                ) : recentOutfits.length > 0 ? (
+                  <GestureDetector gesture={outfitsHorizontalList.listGesture}>
+                    <FlatList
+                      horizontal
+                      nestedScrollEnabled
+                      directionalLockEnabled
+                      overScrollMode="never"
+                      data={recentOutfits}
+                    keyExtractor={(outfit) => outfit.id}
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.hList}
+                    renderItem={({ item: outfit, index }) => {
+                      const pieces = resolvePieces(outfit);
+                      const isFeatured = index === 0;
+
+                      if (isFeatured) {
+                        const stackPieces = pieces.slice(0, 4);
+                        return (
+                          <Pressable
+                            onPress={() =>
+                              router.push({
+                                pathname: "/outfit/[id]",
+                                params: { id: outfit.id },
+                              })
+                            }
+                            style={({ pressed }) => [
+                              styles.featuredOutfitCard,
+                              {
+                                backgroundColor: colors.surface,
+                                borderColor: colors.border,
+                              },
+                              pressed && styles.cardPressed,
+                            ]}
+                          >
+                            <View style={styles.featuredTopRow}>
+                              <View style={styles.stackedThumbs}>
+                                {stackPieces.length > 0 ? (
+                                  stackPieces.map((piece, pieceIdx) => (
+                                    <View
+                                      key={piece.id}
+                                      style={[
+                                        styles.stackedThumbWrap,
+                                        {
+                                          borderColor: colors.surface,
+                                          marginLeft: pieceIdx === 0 ? 0 : -12,
+                                          zIndex: stackPieces.length - pieceIdx,
+                                        },
+                                      ]}
+                                    >
+                                      <PieceThumbnail
+                                        item={piece}
+                                        size={42}
+                                        radius={12}
+                                        iconSize={18}
+                                      />
+                                    </View>
+                                  ))
+                                ) : (
+                                  <View
+                                    style={[
+                                      styles.emptyMiniThumb,
+                                      { backgroundColor: colors.surfaceAlt },
+                                    ]}
+                                  >
+                                    <Ionicons
+                                      name="albums-outline"
+                                      size={18}
+                                      color={colors.textMuted}
+                                    />
+                                  </View>
+                                )}
+                              </View>
+                            </View>
+
+                            <View style={styles.outfitCardMeta}>
+                              <Text
+                                style={[styles.featuredOutfitTitle, { color: colors.text }]}
+                                numberOfLines={1}
+                              >
+                                {outfit.name}
+                              </Text>
+                              <Text
+                                style={[
+                                  styles.outfitMetaText,
+                                  { color: colors.textMuted },
+                                ]}
+                                numberOfLines={1}
+                              >
+                                Created yesterday · {pieces.length}{" "}
+                                {pieces.length === 1 ? "item" : "items"}
+                              </Text>
+                            </View>
+                          </Pressable>
+                        );
+                      }
+
+                      const compactPieces = pieces.slice(0, 3);
+                      return (
+                        <Pressable
+                          onPress={() =>
+                            router.push({
+                              pathname: "/outfit/[id]",
+                              params: { id: outfit.id },
+                            })
+                          }
+                          style={({ pressed }) => [
+                            styles.compactOutfitCard,
+                            {
+                              backgroundColor: colors.surface,
+                              borderColor: colors.border,
+                            },
+                            pressed && styles.cardPressed,
+                          ]}
+                        >
+                          <View style={styles.compactThumbsRow}>
+                            {compactPieces.length > 0 ? (
+                              compactPieces.map((piece) => (
+                                <PieceThumbnail
                                   key={piece.id}
-                                  style={[
-                                    styles.stackedThumbWrap,
-                                    {
-                                      borderColor: colors.surface,
-                                      marginLeft: pieceIdx === 0 ? 0 : -12,
-                                      zIndex: stackPieces.length - pieceIdx,
-                                    },
-                                  ]}
-                                >
-                                  <PieceThumbnail
-                                    item={piece}
-                                    size={42}
-                                    radius={12}
-                                    iconSize={18}
-                                  />
-                                </View>
+                                  item={piece}
+                                  size={40}
+                                  radius={11}
+                                  iconSize={17}
+                                />
                               ))
                             ) : (
                               <View
@@ -670,411 +768,239 @@ export default function HomeScreen() {
                             )}
                           </View>
 
-                          <View
-                            style={[
-                              styles.wornPill,
-                              { backgroundColor: colors.glassActive },
-                            ]}
-                          >
+                          <View style={styles.outfitCardMeta}>
                             <Text
-                              style={[styles.wornText, { color: colors.primary }]}
+                              style={[styles.compactOutfitTitle, { color: colors.text }]}
+                              numberOfLines={1}
                             >
-                              Worn 3x
+                              {outfit.name}
+                            </Text>
+                            <Text
+                              style={[styles.outfitMetaText, { color: colors.textMuted }]}
+                              numberOfLines={1}
+                            >
+                              {outfit.occasion} · {pieces.length}{" "}
+                              {pieces.length === 1 ? "item" : "items"}
                             </Text>
                           </View>
-                        </View>
+                        </Pressable>
+                      );
+                    }}
+                    />
+                  </GestureDetector>
+                ) : (
+                  <Pressable
+                    onPress={() => router.push("/create-outfit")}
+                    style={[
+                      styles.emptyCard,
+                      { backgroundColor: colors.surface, borderColor: colors.border },
+                    ]}
+                  >
+                    <Text style={[styles.emptyTitle, { color: colors.text }]}>
+                      No outfits yet
+                    </Text>
+                    <Text style={[styles.emptySub, { color: colors.textMuted }]}>
+                      Tap to create your first outfit from your wardrobe
+                    </Text>
+                  </Pressable>
+                )}
+              </SkeletonCrossfade>
+            </FadeInUp>
 
-                        <View style={styles.outfitCardMeta}>
-                          <Text
-                            style={[styles.featuredOutfitTitle, { color: colors.text }]}
-                            numberOfLines={1}
-                          >
-                            {outfit.name}
-                          </Text>
-                          <Text
-                            style={[
-                              styles.outfitMetaText,
-                              { color: colors.textMuted },
-                            ]}
-                            numberOfLines={1}
-                          >
-                            Created yesterday · {pieces.length}{" "}
-                            {pieces.length === 1 ? "item" : "items"}
-                          </Text>
-                        </View>
-                      </Pressable>
-                    );
-                  }
+            {/* 5. Recently added */}
+            <FadeInUp delay={180}>
+              <SkeletonCrossfade
+                isLoading={showItemsLoading}
+                showSkeleton={showItemsSkeleton}
+                accessibilityLabel="Loading recent items"
+                style={showItemsLoading ? styles.itemsPlaceholder : undefined}
+                skeleton={
+                  <View>
+                    <SectionHeaderSkeleton />
+                    <View style={[styles.hList, styles.skeletonRow]}>
+                      <ItemCardSkeleton width={162} />
+                      <ItemCardSkeleton width={162} />
+                      <ItemCardSkeleton width={162} />
+                    </View>
+                  </View>
+                }
+              >
+                <HomeSectionHeader
+                  title="Recently added"
+                  count={items.length}
+                  actionLabel="+ Add"
+                  actionPill
+                  onAction={() => router.push("/add-item")}
+                />
 
-                  const compactPieces = pieces.slice(0, 3);
-                  return (
+                {itemsError && recentItems.length === 0 ? (
+                  <View
+                    style={[
+                      styles.emptyCard,
+                      { backgroundColor: colors.surface, borderColor: colors.danger },
+                    ]}
+                  >
+                    <Text style={[styles.emptyTitle, { color: colors.text }]}>
+                      Could not load wardrobe
+                    </Text>
+                    <Text style={[styles.emptySub, { color: colors.textMuted }]}>
+                      {itemsError}
+                    </Text>
                     <Pressable
-                      onPress={() =>
-                        router.push({
-                          pathname: "/outfit/[id]",
-                          params: { id: outfit.id },
-                        })
-                      }
-                      style={({ pressed }) => [
-                        styles.compactOutfitCard,
-                        {
-                          backgroundColor: colors.surface,
-                          borderColor: colors.border,
-                        },
-                        pressed && styles.cardPressed,
-                      ]}
+                      onPress={() => void refreshItems()}
+                      style={[styles.retryButton, { backgroundColor: colors.primary }]}
                     >
-                      <View style={styles.compactThumbsRow}>
-                        {compactPieces.length > 0 ? (
-                          compactPieces.map((piece) => (
-                            <PieceThumbnail
-                              key={piece.id}
-                              item={piece}
-                              size={40}
-                              radius={11}
-                              iconSize={17}
-                            />
-                          ))
-                        ) : (
-                          <View
-                            style={[
-                              styles.emptyMiniThumb,
-                              { backgroundColor: colors.surfaceAlt },
-                            ]}
-                          >
-                            <Ionicons
-                              name="albums-outline"
-                              size={18}
-                              color={colors.textMuted}
-                            />
-                          </View>
-                        )}
-                      </View>
-
-                      <View style={styles.outfitCardMeta}>
-                        <Text
-                          style={[styles.compactOutfitTitle, { color: colors.text }]}
-                          numberOfLines={1}
-                        >
-                          {outfit.name}
-                        </Text>
-                        <Text
-                          style={[styles.outfitMetaText, { color: colors.textMuted }]}
-                          numberOfLines={1}
-                        >
-                          {outfit.occasion} · {pieces.length}{" "}
-                          {pieces.length === 1 ? "item" : "items"}
-                        </Text>
-                      </View>
+                      <Text style={[styles.retryText, { color: colors.onPrimary }]}>
+                        Retry
+                      </Text>
                     </Pressable>
-                  );
-                }}
-              />
-            ) : (
-              <Pressable
-                onPress={() => router.push("/create-outfit")}
-                style={[
-                  styles.emptyCard,
-                  { backgroundColor: colors.surface, borderColor: colors.border },
-                ]}
-              >
-                <Text style={[styles.emptyTitle, { color: colors.text }]}>
-                  No outfits yet
-                </Text>
-                <Text style={[styles.emptySub, { color: colors.textMuted }]}>
-                  Tap to create your first outfit from your wardrobe
-                </Text>
-              </Pressable>
-            )}
-          </SkeletonCrossfade>
-        </FadeInUp>
+                  </View>
+                ) : recentItems.length > 0 ? (
+                  <GestureDetector gesture={itemsHorizontalList.listGesture}>
+                    <FlatList
+                      horizontal
+                      nestedScrollEnabled
+                      directionalLockEnabled
+                      overScrollMode="never"
+                      data={recentItems}
+                    keyExtractor={(item) => item.id}
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.hList}
+                    renderItem={({ item, index }) => {
+                      const isLiked = Boolean(item.isFavorite);
+                      const addedLabel =
+                        RECENT_ADDED_LABELS[index] ?? "Added recently";
 
-        {/* 5. Recently added */}
-        <FadeInUp delay={180}>
-          <SkeletonCrossfade
-            isLoading={showItemsLoading}
-            showSkeleton={showItemsSkeleton}
-            accessibilityLabel="Loading recent items"
-            style={showItemsLoading ? styles.itemsPlaceholder : undefined}
-            skeleton={
-              <View>
-                <SectionHeaderSkeleton />
-                <View style={[styles.hList, styles.skeletonRow]}>
-                  <ItemCardSkeleton width={162} />
-                  <ItemCardSkeleton width={162} />
-                  <ItemCardSkeleton width={162} />
-                </View>
-              </View>
-            }
-          >
-            <HomeSectionHeader
-              title="Recently added"
-              count={items.length}
-              actionLabel="+ Add"
-              actionPill
-              onAction={() => router.push("/add-item")}
-            />
-
-            {itemsError && recentItems.length === 0 ? (
-              <View
-                style={[
-                  styles.emptyCard,
-                  { backgroundColor: colors.surface, borderColor: colors.danger },
-                ]}
-              >
-                <Text style={[styles.emptyTitle, { color: colors.text }]}>
-                  Could not load wardrobe
-                </Text>
-                <Text style={[styles.emptySub, { color: colors.textMuted }]}>
-                  {itemsError}
-                </Text>
-                <Pressable
-                  onPress={() => void refreshItems()}
-                  style={[styles.retryButton, { backgroundColor: colors.primary }]}
-                >
-                  <Text style={[styles.retryText, { color: colors.onPrimary }]}>
-                    Retry
-                  </Text>
-                </Pressable>
-              </View>
-            ) : recentItems.length > 0 ? (
-              <FlatList
-                horizontal
-                data={recentItems}
-                keyExtractor={(item) => item.id}
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.hList}
-                renderItem={({ item, index }) => {
-                  const isLiked = Boolean(likedItemIds[item.id]);
-                  const addedLabel =
-                    RECENT_ADDED_LABELS[index] ?? "Added recently";
-
-                  return (
-                    <Pressable
-                      onPress={() =>
-                        router.push({
-                          pathname: "/item/[id]",
-                          params: { id: item.id },
-                        })
-                      }
-                      style={({ pressed }) => [
-                        styles.recentItemCard,
-                        {
-                          backgroundColor: colors.surface,
-                          borderColor: colors.border,
-                        },
-                        pressed && styles.cardPressed,
-                      ]}
-                    >
-                      <View
-                        style={[
-                          styles.recentItemMedia,
-                          { backgroundColor: item.color },
-                        ]}
-                      >
-                        {item.imageUri ? (
-                          <FadeInImage
-                            uri={item.imageUri}
-                            resizeMode="cover"
-                            fallback={
-                              <View style={styles.fallbackCenter}>
-                                <Ionicons
-                                  name={CATEGORY_ICONS[item.category]}
-                                  size={38}
-                                  color="rgba(0,0,0,0.34)"
-                                />
-                              </View>
-                            }
-                          />
-                        ) : (
-                          <Ionicons
-                            name={CATEGORY_ICONS[item.category]}
-                            size={38}
-                            color="rgba(0,0,0,0.34)"
-                          />
-                        )}
-
+                      return (
                         <Pressable
-                          onPress={() => toggleLikedItem(item.id)}
-                          hitSlop={8}
-                          accessibilityRole="button"
-                          accessibilityLabel={
-                            isLiked ? "Unlike item" : "Like item"
+                          onPress={() =>
+                            router.push({
+                              pathname: "/item/[id]",
+                              params: { id: item.id },
+                            })
                           }
                           style={({ pressed }) => [
-                            styles.heartButton,
-                            pressed && styles.pressed,
+                            styles.recentItemCard,
+                            {
+                              backgroundColor: colors.surface,
+                              borderColor: colors.border,
+                            },
+                            pressed && styles.cardPressed,
                           ]}
                         >
-                          <Ionicons
-                            name={isLiked ? "heart" : "heart-outline"}
-                            size={15}
-                            color={isLiked ? colors.danger : "#FFFFFF"}
-                          />
+                          <View
+                            style={[
+                              styles.recentItemMedia,
+                              { backgroundColor: item.color },
+                            ]}
+                          >
+                            {item.imageUri ? (
+                              <FadeInImage
+                                uri={item.imageUri}
+                                resizeMode="cover"
+                                fallback={
+                                  <View style={styles.fallbackCenter}>
+                                    <Ionicons
+                                      name={CATEGORY_ICONS[item.category]}
+                                      size={38}
+                                      color="rgba(0,0,0,0.34)"
+                                    />
+                                  </View>
+                                }
+                              />
+                            ) : (
+                              <Ionicons
+                                name={CATEGORY_ICONS[item.category]}
+                                size={38}
+                                color="rgba(0,0,0,0.34)"
+                              />
+                            )}
+
+                            <Pressable
+                              onPress={(e) => {
+                                e.stopPropagation();
+                                void toggleFavorite(item.id);
+                              }}
+                              hitSlop={8}
+                              accessibilityRole="button"
+                              accessibilityLabel={
+                                isLiked
+                                  ? `Remove ${item.name} from favorites`
+                                  : `Favorite ${item.name}`
+                              }
+                              accessibilityState={{ selected: isLiked }}
+                              style={({ pressed }) => [
+                                styles.heartButton,
+                                pressed && styles.pressed,
+                              ]}
+                            >
+                              <Ionicons
+                                name={isLiked ? "heart" : "heart-outline"}
+                                size={15}
+                                color={isLiked ? "#EE5D6C" : "#FFFFFF"}
+                              />
+                            </Pressable>
+                          </View>
+
+                          <View style={styles.recentItemInfo}>
+                            <Text
+                              style={[styles.recentItemName, { color: colors.text }]}
+                              numberOfLines={1}
+                            >
+                              {item.name}
+                            </Text>
+                            <Text
+                              style={[
+                                styles.recentItemMeta,
+                                { color: colors.textMuted },
+                              ]}
+                              numberOfLines={1}
+                            >
+                              {item.category} · {item.colorName}
+                            </Text>
+                            <Text
+                              style={[
+                                styles.recentItemAge,
+                                { color: colors.primary },
+                              ]}
+                              numberOfLines={1}
+                            >
+                              {addedLabel}
+                            </Text>
+                          </View>
                         </Pressable>
-                      </View>
-
-                      <View style={styles.recentItemInfo}>
-                        <Text
-                          style={[styles.recentItemName, { color: colors.text }]}
-                          numberOfLines={1}
-                        >
-                          {item.name}
-                        </Text>
-                        <Text
-                          style={[
-                            styles.recentItemMeta,
-                            { color: colors.textMuted },
-                          ]}
-                          numberOfLines={1}
-                        >
-                          {item.category} · Unbranded
-                        </Text>
-                        <Text
-                          style={[
-                            styles.recentItemAge,
-                            { color: colors.primary },
-                          ]}
-                          numberOfLines={1}
-                        >
-                          {addedLabel}
-                        </Text>
-                      </View>
-                    </Pressable>
-                  );
-                }}
-              />
-            ) : (
-              <Pressable
-                onPress={() => router.push("/add-item")}
-                style={[
-                  styles.emptyCard,
-                  { backgroundColor: colors.surface, borderColor: colors.border },
-                ]}
-              >
-                <Text style={[styles.emptyTitle, { color: colors.text }]}>
-                  Your wardrobe is empty
-                </Text>
-                <Text style={[styles.emptySub, { color: colors.textMuted }]}>
-                  Tap to add your first piece of clothing
-                </Text>
-              </Pressable>
-            )}
-          </SkeletonCrossfade>
-        </FadeInUp>
-
-        {/* 6. Style insights */}
-        <FadeInUp delay={240}>
-          <HomeSectionHeader title="Style insights" />
-          <View style={styles.insightsRow}>
-            <View
-              style={[
-                styles.insightCard,
-                { backgroundColor: colors.surface, borderColor: colors.border },
-              ]}
-            >
-              <View
-                style={[
-                  styles.insightIcon,
-                  { backgroundColor: colors.glassActive },
-                ]}
-              >
-                <Ionicons
-                  name="flame-outline"
-                  size={16}
-                  color={colors.primary}
-                />
-              </View>
-              <Text style={[styles.insightLabel, { color: colors.textMuted }]}>
-                MOST WORN
-              </Text>
-              <Text
-                style={[styles.insightValue, { color: colors.text }]}
-                numberOfLines={1}
-              >
-                {recentItems[0]?.name ?? "White Tee"}
-              </Text>
-              <Text style={[styles.insightSub, { color: colors.primary }]}>
-                3x this week
-              </Text>
-            </View>
-
-            <View
-              style={[
-                styles.insightCard,
-                { backgroundColor: colors.surface, borderColor: colors.border },
-              ]}
-            >
-              <View
-                style={[
-                  styles.insightIcon,
-                  { backgroundColor: colors.glassActive },
-                ]}
-              >
-                <Ionicons
-                  name="time-outline"
-                  size={16}
-                  color={colors.primary}
-                />
-              </View>
-              <Text style={[styles.insightLabel, { color: colors.textMuted }]}>
-                LEAST WORN
-              </Text>
-              <Text
-                style={[styles.insightValue, { color: colors.text }]}
-                numberOfLines={1}
-              >
-                {items.length > 1 ? items[0].name : "Wool Coat"}
-              </Text>
-              <Text style={[styles.insightSub, { color: colors.textMuted }]}>
-                0x this week
-              </Text>
-            </View>
-
-            <View
-              style={[
-                styles.insightCard,
-                { backgroundColor: colors.surface, borderColor: colors.border },
-              ]}
-            >
-              <View
-                style={[
-                  styles.insightIcon,
-                  { backgroundColor: colors.glassActive },
-                ]}
-              >
-                <Ionicons
-                  name="color-palette-outline"
-                  size={16}
-                  color={colors.primary}
-                />
-              </View>
-              <Text style={[styles.insightLabel, { color: colors.textMuted }]}>
-                MOOD
-              </Text>
-              <Text
-                style={[styles.insightValue, { color: colors.text }]}
-                numberOfLines={1}
-              >
-                Effortless
-              </Text>
-              <Text
-                style={[styles.insightSub, { color: colors.textMuted }]}
-                numberOfLines={1}
-              >
-                {dominantColorLabel}
-              </Text>
-            </View>
+                      );
+                    }}
+                    />
+                  </GestureDetector>
+                ) : (
+                  <Pressable
+                    onPress={() => router.push("/add-item")}
+                    style={[
+                      styles.emptyCard,
+                      { backgroundColor: colors.surface, borderColor: colors.border },
+                    ]}
+                  >
+                    <Text style={[styles.emptyTitle, { color: colors.text }]}>
+                      Your wardrobe is empty
+                    </Text>
+                    <Text style={[styles.emptySub, { color: colors.textMuted }]}>
+                      Tap to add your first piece of clothing
+                    </Text>
+                  </Pressable>
+                )}
+              </SkeletonCrossfade>
+            </FadeInUp>
           </View>
-        </FadeInUp>
-      </ScrollView>
-    </View>
+        }
+      />
+    </GestureDetector>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: { gap: 22 },
+  sections: { gap: 22 },
   topSection: {
     paddingHorizontal: 16,
     gap: 14,
@@ -1175,17 +1101,6 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: "800",
     letterSpacing: 0.9,
-  },
-  matchBadge: {
-    backgroundColor: "rgba(240, 198, 96, 0.24)",
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  matchBadgeText: {
-    color: "#FCE196",
-    fontSize: 11,
-    fontWeight: "800",
   },
   heroBody: {
     flexDirection: "row",
@@ -1361,15 +1276,6 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     overflow: "hidden",
   },
-  wornPill: {
-    borderRadius: 999,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-  },
-  wornText: {
-    fontSize: 11,
-    fontWeight: "700",
-  },
   compactOutfitCard: {
     width: 172,
     minHeight: 146,
@@ -1447,39 +1353,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "600",
     marginTop: 2,
-  },
-  insightsRow: {
-    flexDirection: "row",
-    paddingHorizontal: 16,
-    gap: 10,
-  },
-  insightCard: {
-    flex: 1,
-    borderRadius: 18,
-    borderWidth: 1,
-    padding: 12,
-    gap: 4,
-  },
-  insightIcon: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 4,
-  },
-  insightLabel: {
-    fontSize: 10,
-    fontWeight: "700",
-    letterSpacing: 0.6,
-  },
-  insightValue: {
-    fontSize: 14,
-    fontWeight: "800",
-  },
-  insightSub: {
-    fontSize: 11,
-    fontWeight: "600",
   },
   fallbackCenter: {
     flex: 1,

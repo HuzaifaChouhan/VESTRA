@@ -12,7 +12,7 @@ import { useAuth } from "@/auth/AuthProvider";
 import type { Outfit } from "@/constants/wardrobe";
 import { supabase } from "@/lib/supabase";
 
-export type OutfitInput = Omit<Outfit, "id">;
+export type OutfitInput = Omit<Outfit, "id" | "createdAt">;
 
 type OutfitItemRow = {
   item_id: string;
@@ -24,6 +24,7 @@ type OutfitRow = {
   name: string;
   occasion: string;
   is_favorite: boolean;
+  created_at?: string;
   outfit_items?: OutfitItemRow[] | null;
 };
 
@@ -31,7 +32,7 @@ type OutfitsContextValue = {
   outfits: Outfit[];
   isLoading: boolean;
   error: string | null;
-  refreshOutfits: () => Promise<void>;
+  refreshOutfits: () => Promise<boolean>;
   addOutfit: (outfit: OutfitInput) => Promise<void>;
   updateOutfit: (id: string, updates: Partial<OutfitInput>) => Promise<void>;
   deleteOutfit: (id: string) => Promise<void>;
@@ -49,6 +50,7 @@ function mapRowToOutfit(row: OutfitRow): Outfit {
     name: row.name,
     occasion: row.occasion,
     isFavorite: row.is_favorite,
+    createdAt: row.created_at,
     itemIds: sortedItems.map((entry) => entry.item_id),
   };
 }
@@ -61,12 +63,12 @@ export function OutfitsProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const refreshOutfits = useCallback(async () => {
+  const refreshOutfits = useCallback(async (): Promise<boolean> => {
     if (!userId) {
       setOutfits([]);
       setError(null);
       setIsLoading(false);
-      return;
+      return true;
     }
 
     setIsLoading(true);
@@ -76,19 +78,21 @@ export function OutfitsProvider({ children }: { children: ReactNode }) {
       const { data, error: fetchError } = await supabase
         .from("outfits")
         .select(
-          "id, name, occasion, is_favorite, outfit_items(item_id, position)"
+          "id, name, occasion, is_favorite, created_at, outfit_items(item_id, position)"
         )
         .eq("user_id", userId)
         .order("created_at", { ascending: true });
 
       if (fetchError) {
         setError(fetchError.message);
-        return;
+        return false;
       }
 
       setOutfits(((data ?? []) as OutfitRow[]).map(mapRowToOutfit));
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load outfits.");
+      return false;
     } finally {
       setIsLoading(false);
     }
@@ -113,7 +117,7 @@ export function OutfitsProvider({ children }: { children: ReactNode }) {
         occasion: outfit.occasion,
         is_favorite: outfit.isFavorite ?? false,
       })
-      .select("id, name, occasion, is_favorite")
+      .select("id, name, occasion, is_favorite, created_at")
       .single();
 
     if (insertError) {
@@ -147,6 +151,7 @@ export function OutfitsProvider({ children }: { children: ReactNode }) {
       name: data.name,
       occasion: data.occasion,
       isFavorite: data.is_favorite,
+      createdAt: data.created_at,
       itemIds: uniqueItemIds,
     };
 
@@ -168,6 +173,7 @@ export function OutfitsProvider({ children }: { children: ReactNode }) {
     let updatedName: string | undefined;
     let updatedOccasion: string | undefined;
     let updatedFavorite: boolean | undefined;
+    let updatedCreatedAt: string | undefined;
 
     if (Object.keys(dbUpdates).length > 0) {
       const { data, error: updateError } = await supabase
@@ -175,7 +181,7 @@ export function OutfitsProvider({ children }: { children: ReactNode }) {
         .update(dbUpdates)
         .eq("id", id)
         .eq("user_id", userId)
-        .select("id, name, occasion, is_favorite")
+        .select("id, name, occasion, is_favorite, created_at")
         .single();
 
       if (updateError) {
@@ -185,6 +191,7 @@ export function OutfitsProvider({ children }: { children: ReactNode }) {
       updatedName = data.name;
       updatedOccasion = data.occasion;
       updatedFavorite = data.is_favorite;
+      updatedCreatedAt = data.created_at;
     }
 
     let uniqueItemIds: string[] | undefined;
@@ -225,6 +232,7 @@ export function OutfitsProvider({ children }: { children: ReactNode }) {
               name: updatedName ?? outfit.name,
               occasion: updatedOccasion ?? outfit.occasion,
               isFavorite: updatedFavorite ?? outfit.isFavorite,
+              createdAt: updatedCreatedAt ?? outfit.createdAt,
               itemIds: uniqueItemIds ?? outfit.itemIds,
             }
           : outfit

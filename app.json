@@ -33,7 +33,13 @@
           "imageWidth": 76
         }
       ],
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow Vestra to access your location to show current local weather."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

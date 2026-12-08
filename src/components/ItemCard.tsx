@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { CATEGORY_ICONS } from "@/constants/itemOptions";
 import type { WardrobeItem } from "@/constants/wardrobe";
 import { useTheme } from "@/theme/ThemeProvider";
+import { useWardrobe } from "@/wardrobe/WardrobeProvider";
 import { FadeInImage } from "./Skeleton";
 
 type ItemCardProps = {
@@ -15,6 +16,8 @@ type ItemCardProps = {
 
 export function ItemCard({ item, width, onPress }: ItemCardProps) {
   const { colors } = useTheme();
+  const { toggleFavorite } = useWardrobe();
+  const isFavorite = Boolean(item.isFavorite);
 
   function handlePress() {
     if (onPress) {
@@ -60,6 +63,31 @@ export function ItemCard({ item, width, onPress }: ItemCardProps) {
             color="rgba(0,0,0,0.35)"
           />
         )}
+
+        <Pressable
+          onPress={(e) => {
+            e.stopPropagation();
+            void toggleFavorite(item.id);
+          }}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={
+            isFavorite
+              ? `Remove ${item.name} from favorites`
+              : `Favorite ${item.name}`
+          }
+          accessibilityState={{ selected: isFavorite }}
+          style={({ pressed }) => [
+            styles.heartButton,
+            pressed && styles.heartPressed,
+          ]}
+        >
+          <Ionicons
+            name={isFavorite ? "heart" : "heart-outline"}
+            size={16}
+            color={isFavorite ? "#EE5D6C" : "#FFFFFF"}
+          />
+        </Pressable>
       </View>
       <View style={styles.info}>
         <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
@@ -92,6 +120,20 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
+  },
+  heartButton: {
+    position: "absolute",
+    top: 8,
+    right: 8,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: "rgba(0, 0, 0, 0.42)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  heartPressed: {
+    transform: [{ scale: 0.9 }],
   },
   info: { padding: 12, gap: 2 },
   name: { fontSize: 14, fontWeight: "700" },

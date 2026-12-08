@@ -18,8 +18,10 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from "react-native";
+import { GestureDetector, useNativeGesture } from "react-native-gesture-handler";
 
 import { useTheme } from "@/theme/ThemeProvider";
+import { usePullToRefreshPager } from "./PullToRefresh";
 
 export type TabItem = {
   key: string;
@@ -223,6 +225,10 @@ export function TabbedPager({
   const prevActiveKeyRef = useRef(activeKey);
   const isDraggingRef = useRef(false);
 
+  const externalPagerGesture = usePullToRefreshPager();
+  const fallbackPagerGesture = useNativeGesture({});
+  const pagerGesture = externalPagerGesture ?? fallbackPagerGesture;
+
   // Keep activeKey valid if tabs change (e.g. an occasion is removed).
   useEffect(() => {
     const currentTab = tabs[activeIndex];
@@ -398,31 +404,33 @@ export function TabbedPager({
         }}
       >
         {pageWidth > 0 && (
-          <ScrollView
-            ref={pagerRef}
-            horizontal
-            pagingEnabled
-            bounces={false}
-            overScrollMode="never"
-            directionalLockEnabled
-            nestedScrollEnabled
-            showsHorizontalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            scrollEventThrottle={16}
-            onScroll={handleScroll}
-            onScrollBeginDrag={handleScrollBeginDrag}
-            onMomentumScrollEnd={handleMomentumEnd}
-            onScrollEndDrag={handleScrollEndDrag}
-          >
-            {tabs.map((tab, index) => {
-              const shouldRender = Math.abs(index - activeIndex) <= 1;
-              return (
-                <View key={tab.key} style={[styles.page, { width: pageWidth }]}>
-                  {shouldRender ? renderPage(tab.key) : null}
-                </View>
-              );
-            })}
-          </ScrollView>
+          <GestureDetector gesture={pagerGesture}>
+            <ScrollView
+              ref={pagerRef}
+              horizontal
+              pagingEnabled
+              bounces={false}
+              overScrollMode="never"
+              directionalLockEnabled
+              nestedScrollEnabled
+              showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              scrollEventThrottle={16}
+              onScroll={handleScroll}
+              onScrollBeginDrag={handleScrollBeginDrag}
+              onMomentumScrollEnd={handleMomentumEnd}
+              onScrollEndDrag={handleScrollEndDrag}
+            >
+              {tabs.map((tab, index) => {
+                const shouldRender = Math.abs(index - activeIndex) <= 1;
+                return (
+                  <View key={tab.key} style={[styles.page, { width: pageWidth }]}>
+                    {shouldRender ? renderPage(tab.key) : null}
+                  </View>
+                );
+              })}
+            </ScrollView>
+          </GestureDetector>
         )}
       </View>
     </View>

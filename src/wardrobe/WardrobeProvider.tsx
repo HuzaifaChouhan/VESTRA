@@ -6,6 +6,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { Alert } from "react-native";
 
 import { useAuth } from "@/auth/AuthProvider";
 import type { Category, WardrobeItem } from "@/constants/wardrobe";
@@ -24,19 +25,21 @@ type ItemRow = {
   color: string;
   color_name: string;
   image_path: string | null;
+  is_favorite: boolean;
 };
 
 type WardrobeContextValue = {
   items: WardrobeItem[];
   isLoading: boolean;
   error: string | null;
-  refreshItems: () => Promise<void>;
+  refreshItems: () => Promise<boolean>;
   addItem: (item: Omit<WardrobeItem, "id">) => Promise<void>;
   updateItem: (
     id: string,
     updates: Partial<Omit<WardrobeItem, "id">>
   ) => Promise<void>;
   deleteItem: (id: string) => Promise<void>;
+  toggleFavorite: (id: string) => Promise<void>;
 };
 
 const WardrobeContext = createContext<WardrobeContextValue | null>(null);
@@ -50,6 +53,7 @@ function mapRowToItem(row: ItemRow, signedUrl?: string): WardrobeItem {
     colorName: row.color_name,
     imagePath: row.image_path,
     imageUri: signedUrl,
+    isFavorite: Boolean(row.is_favorite),
   };
 }
 
@@ -61,12 +65,12 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const refreshItems = useCallback(async () => {
+  const refreshItems = useCallback(async (): Promise<boolean> => {
     if (!userId) {
       setItems([]);
       setError(null);
       setIsLoading(false);
-      return;
+      return true;
     }
 
     setIsLoading(true);
@@ -75,13 +79,13 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
     try {
       const { data, error: fetchError } = await supabase
         .from("items")
-        .select("id, name, category, color, color_name, image_path")
+        .select("id, name, category, color, color_name, image_path, is_favorite")
         .eq("user_id", userId)
         .order("created_at", { ascending: true });
 
       if (fetchError) {
         setError(fetchError.message);
-        return;
+        return false;
       }
 
       const rows = (data ?? []) as ItemRow[];
@@ -98,8 +102,10 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
           )
         )
       );
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load wardrobe.");
+      return false;
     } finally {
       setIsLoading(false);
     }
@@ -123,8 +129,9 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
         color: item.color,
         color_name: item.colorName,
         image_path: null,
+        is_favorite: Boolean(item.isFavorite),
       })
-      .select("id, name, category, color, color_name, image_path")
+      .select("id, name, category, color, color_name, image_path, is_favorite")
       .single();
 
     if (insertError) {
@@ -144,7 +151,7 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
           .update({ image_path: uploadedPath })
           .eq("id", finalRow.id)
           .eq("user_id", userId)
-          .select("id, name, category, color, color_name, image_path")
+          .select("id, name, category, color, color_name, image_path, is_favorite")
           .single();
 
         if (pathError) {
@@ -186,6 +193,9 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
     if (updates.category !== undefined) dbUpdates.category = updates.category;
     if (updates.color !== undefined) dbUpdates.color = updates.color;
     if (updates.colorName !== undefined) dbUpdates.color_name = updates.colorName;
+    if (updates.isFavorite !== undefined) {
+      dbUpdates.is_favorite = updates.isFavorite;
+    }
 
     const photoFieldProvided = "imageUri" in updates;
     const nextImageUri = updates.imageUri;
@@ -214,7 +224,7 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
       .update(dbUpdates)
       .eq("id", id)
       .eq("user_id", userId)
-      .select("id, name, category, color, color_name, image_path")
+      .select("id, name, category, color, color_name, image_path, is_favorite")
       .single();
 
     if (updateError) {
@@ -255,6 +265,37 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
     setItems((current) => current.filter((item) => item.id !== id));
   }
 
+  async function toggleFavorite(id: string) {
+    if (!userId) return;
+
+    const target = items.find((item) => item.id === id);
+    if (!target) return;
+
+    const previousFavorite = Boolean(target.isFavorite);
+    const nextFavorite = !previousFavorite;
+
+    setItems((current) =>
+      current.map((item) =>
+        item.id === id ? { ...item, isFavorite: nextFavorite } : item
+      )
+    );
+
+    const { error: updateError } = await supabase
+      .from("items")
+      .update({ is_favorite: nextFavorite })
+      .eq("id", id)
+      .eq("user_id", userId);
+
+    if (updateError) {
+      setItems((current) =>
+        current.map((item) =>
+          item.id === id ? { ...item, isFavorite: previousFavorite } : item
+        )
+      );
+      Alert.alert("Could not update favorite", updateError.message);
+    }
+  }
+
   return (
     <WardrobeContext.Provider
       value={{
@@ -265,6 +306,7 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
         addItem,
         updateItem,
         deleteItem,
+        toggleFavorite,
       }}
     >
       {children}

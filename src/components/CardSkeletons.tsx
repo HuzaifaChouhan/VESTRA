@@ -32,7 +32,13 @@ export function ItemCardSkeleton({ width }: { width?: number | `${number}%` }) {
  * Skeleton placeholder matching `OutfitCard`: one large block and three small
  * ones in the collage preview, plus title and piece-count lines.
  */
-export function OutfitCardSkeleton({ width }: { width?: number | `${number}%` }) {
+export function OutfitCardSkeleton({
+  width,
+  featured = false,
+}: {
+  width?: number | `${number}%`;
+  featured?: boolean;
+}) {
   const { colors } = useTheme();
 
   return (
@@ -46,7 +52,9 @@ export function OutfitCardSkeleton({ width }: { width?: number | `${number}%` })
         },
       ]}
     >
-      <View style={styles.outfitCollage}>
+      <View
+        style={featured ? styles.outfitCollageFeatured : styles.outfitCollage}
+      >
         <View style={styles.outfitLargeTile}>
           <Skeleton width="100%" height="100%" borderRadius={0} />
         </View>
@@ -67,17 +75,54 @@ export function OutfitCardSkeleton({ width }: { width?: number | `${number}%` })
       <View style={styles.info}>
         <Skeleton width="72%" height={15} borderRadius={6} />
         <Skeleton width="54%" height={12} borderRadius={5} />
+        {featured ? <Skeleton width="42%" height={11} borderRadius={5} /> : null}
       </View>
     </View>
   );
 }
 
-/** Skeleton placeholder matching Home screen section headers. */
-export function SectionHeaderSkeleton() {
+/** Skeleton placeholder matching Home & Outfits section headers. */
+export function SectionHeaderSkeleton({
+  horizontalPadding = 16,
+}: {
+  horizontalPadding?: number;
+}) {
   return (
-    <View style={styles.sectionHeader}>
+    <View
+      style={[
+        styles.sectionHeader,
+        { paddingHorizontal: horizontalPadding },
+      ]}
+    >
       <Skeleton width={132} height={18} borderRadius={6} />
       <Skeleton width={46} height={14} borderRadius={6} />
+    </View>
+  );
+}
+
+/** Skeleton placeholder matching the Outfits "Create outfit with AI" banner card. */
+export function AiOutfitBannerSkeleton() {
+  const { colors } = useTheme();
+
+  return (
+    <View
+      style={[
+        styles.aiBannerCard,
+        { backgroundColor: colors.surface, borderColor: colors.border },
+      ]}
+    >
+      <View style={styles.aiBannerTextCol}>
+        <Skeleton width={76} height={12} borderRadius={5} />
+        <Skeleton width="78%" height={20} borderRadius={7} />
+        <Skeleton width="90%" height={12} borderRadius={5} />
+        <Skeleton
+          width={126}
+          height={34}
+          borderRadius={17}
+          style={styles.heroFitButton}
+        />
+      </View>
+      <Skeleton width={84} height={84} borderRadius={18} />
     </View>
   );
 }
@@ -271,6 +316,11 @@ const styles = StyleSheet.create({
     height: 110,
     gap: 2,
   },
+  outfitCollageFeatured: {
+    flexDirection: "row",
+    height: 162,
+    gap: 2,
+  },
   outfitLargeTile: {
     flex: 1.25,
   },
@@ -417,5 +467,17 @@ const styles = StyleSheet.create({
   heroFitCollageOffset: {
     marginLeft: -18,
     marginTop: 12,
+  },
+  aiBannerCard: {
+    borderRadius: 22,
+    borderWidth: 1,
+    padding: 18,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+  },
+  aiBannerTextCol: {
+    flex: 1,
+    gap: 7,
   },
 });

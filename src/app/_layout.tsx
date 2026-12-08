@@ -12,6 +12,7 @@ import {
   ThemeProvider as NavigationThemeProvider,
 } from "expo-router/react-navigation";
 import { StyleSheet, Text, View } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 function RootStack() {
   const { colors, isDark } = useTheme();
@@ -119,23 +120,26 @@ function RootStack() {
 
 export default function RootLayout() {
   return (
-    <ThemeProvider>
-      <AuthProvider>
-        <ProfileProvider>
-          <WardrobeProvider>
-            <OutfitsProvider>
-              <AvatarTransitionProvider>
-                <RootStack />
-              </AvatarTransitionProvider>
-            </OutfitsProvider>
-          </WardrobeProvider>
-        </ProfileProvider>
-      </AuthProvider>
-    </ThemeProvider>
+    <GestureHandlerRootView style={styles.root}>
+      <ThemeProvider>
+        <AuthProvider>
+          <ProfileProvider>
+            <WardrobeProvider>
+              <OutfitsProvider>
+                <AvatarTransitionProvider>
+                  <RootStack />
+                </AvatarTransitionProvider>
+              </OutfitsProvider>
+            </WardrobeProvider>
+          </ProfileProvider>
+        </AuthProvider>
+      </ThemeProvider>
+    </GestureHandlerRootView>
   );
 }
 
 const styles = StyleSheet.create({
+  root: { flex: 1 },
   setupContainer: {
     flex: 1,
     justifyContent: "center",

@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import {
   FlatList,
   Pressable,
@@ -9,31 +9,35 @@ import {
   TextInput,
   View,
   useWindowDimensions,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
 } from "react-native";
+import { GestureDetector } from "react-native-gesture-handler";
 
 import { ItemCardSkeleton } from "@/components/CardSkeletons";
 import { FadeInUp } from "@/components/FadeInUp";
 import { ItemCard } from "@/components/ItemCard";
+import {
+  PullToRefresh,
+  usePullToRefreshControl,
+  usePullToRefreshList,
+} from "@/components/PullToRefresh";
 import {
   Skeleton,
   SkeletonCrossfade,
   useDelayedLoading,
 } from "@/components/Skeleton";
 import { TabbedPager, type TabItem } from "@/components/TabbedPager";
-import { WardrobeRefreshIndicator } from "@/components/WardrobeRefreshIndicator";
 import { CATEGORIES, type WardrobeItem } from "@/constants/wardrobe";
-import { useWardrobeRefresh } from "@/hooks/useWardrobeRefresh";
 import { useTabBarSpace } from "@/theme/layout";
 import { useTheme } from "@/theme/ThemeProvider";
 import { useWardrobe } from "@/wardrobe/WardrobeProvider";
 
 const PADDING = 16;
 const GAP = 12;
+const FAVORITES_TAB = "Favorites";
 
 const WARDROBE_TABS: readonly TabItem[] = [
   { key: "All", label: "All" },
+  { key: FAVORITES_TAB, label: FAVORITES_TAB },
   ...CATEGORIES.map((category) => ({ key: category, label: category })),
 ];
 
@@ -41,6 +45,7 @@ type WardrobePageProps = {
   tabKey: string;
   items: WardrobeItem[];
   allItemsCount: number;
+  hasQuery: boolean;
   cardWidth: number;
   tabBarSpace: number;
   isLoading: boolean;
@@ -48,8 +53,6 @@ type WardrobePageProps = {
   isActive: boolean;
   initialOffset: number;
   onSaveOffset: (key: string, offset: number) => void;
-  onActiveScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
-  onScrollEndDrag: () => void;
   onRetry: () => void;
 };
 
@@ -57,6 +60,7 @@ function WardrobePage({
   tabKey,
   items,
   allItemsCount,
+  hasQuery,
   cardWidth,
   tabBarSpace,
   isLoading,
@@ -64,15 +68,14 @@ function WardrobePage({
   isActive,
   initialOffset,
   onSaveOffset,
-  onActiveScroll,
-  onScrollEndDrag,
   onRetry,
 }: WardrobePageProps) {
   const { colors } = useTheme();
   const listRef = useRef<FlatList<WardrobeItem>>(null);
   const restoredRef = useRef(false);
-  const showLoading = isLoading && items.length === 0;
+  const showLoading = isLoading && allItemsCount === 0;
   const showSkeleton = useDelayedLoading(showLoading);
+  const { listGesture, setScrollY } = usePullToRefreshList();
 
   return (
     <SkeletonCrossfade
@@ -97,45 +100,43 @@ function WardrobePage({
         </View>
       }
     >
-      <FlatList
-        ref={listRef}
-        data={items}
-        keyExtractor={(item) => item.id}
-        numColumns={2}
-        nestedScrollEnabled
-        ListHeaderComponent={
-          <Text style={[styles.count, { color: colors.textMuted }]}>
-            {items.length} {items.length === 1 ? "item" : "items"}
-          </Text>
-        }
-        columnWrapperStyle={styles.row}
-        contentContainerStyle={[
-          styles.pageContent,
-          { paddingBottom: tabBarSpace },
-        ]}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-        scrollEventThrottle={16}
-        onLayout={() => {
-          if (!restoredRef.current && initialOffset > 0) {
-            restoredRef.current = true;
-            listRef.current?.scrollToOffset({
-              offset: initialOffset,
-              animated: false,
-            });
+      <GestureDetector gesture={listGesture}>
+        <FlatList
+          ref={listRef}
+          data={items}
+          keyExtractor={(item) => item.id}
+          numColumns={2}
+          nestedScrollEnabled
+          overScrollMode="never"
+          ListHeaderComponent={
+            <Text style={[styles.count, { color: colors.textMuted }]}>
+              {items.length} {items.length === 1 ? "item" : "items"}
+            </Text>
           }
-        }}
-        onScroll={(event) => {
-          onSaveOffset(tabKey, event.nativeEvent.contentOffset.y);
-          if (isActive) {
-            onActiveScroll(event);
-          }
-        }}
-        onScrollEndDrag={() => {
-          if (isActive) {
-            onScrollEndDrag();
-          }
-        }}
+          columnWrapperStyle={styles.row}
+          contentContainerStyle={[
+            styles.pageContent,
+            { paddingBottom: tabBarSpace },
+          ]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          scrollEventThrottle={16}
+          onLayout={() => {
+            if (!restoredRef.current && initialOffset > 0) {
+              restoredRef.current = true;
+              listRef.current?.scrollToOffset({
+                offset: initialOffset,
+                animated: false,
+              });
+            }
+          }}
+          onScroll={(event) => {
+            const y = event.nativeEvent.contentOffset.y;
+            onSaveOffset(tabKey, y);
+            if (isActive) {
+              setScrollY(y);
+            }
+          }}
         renderItem={({ item, index }) => (
           <FadeInUp delay={Math.min(index, 8) * 50}>
             <ItemCard item={item} width={cardWidth} />
@@ -178,6 +179,16 @@ function WardrobePage({
                 </Text>
               </Pressable>
             </View>
+          ) : tabKey === FAVORITES_TAB && !hasQuery ? (
+            <View style={styles.empty}>
+              <Ionicons name="heart-outline" size={40} color={colors.textMuted} />
+              <Text style={[styles.emptyTitle, { color: colors.text }]}>
+                No favorite items yet
+              </Text>
+              <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+                Tap the heart on any item to save it here.
+              </Text>
+            </View>
           ) : (
             <View style={styles.empty}>
               <Ionicons name="shirt-outline" size={40} color={colors.textMuted} />
@@ -190,17 +201,40 @@ function WardrobePage({
             </View>
           )
         }
-      />
+        />
+      </GestureDetector>
     </SkeletonCrossfade>
   );
 }
 
 export default function WardrobeScreen() {
   const { colors } = useTheme();
+  const { refreshItems } = useWardrobe();
+
+  const handleRefresh = useCallback(async () => {
+    const ok = await refreshItems();
+    if (!ok) {
+      throw new Error("Could not refresh wardrobe. Please try again.");
+    }
+  }, [refreshItems]);
+
+  return (
+    <PullToRefresh
+      onRefresh={handleRefresh}
+      hasTabPager
+      style={[styles.container, { backgroundColor: colors.background }]}
+    >
+      <WardrobeContent />
+    </PullToRefresh>
+  );
+}
+
+function WardrobeContent() {
+  const { colors } = useTheme();
   const tabBarSpace = useTabBarSpace();
   const { width: screenWidth } = useWindowDimensions();
   const { items, isLoading, error, refreshItems } = useWardrobe();
-  const refresh = useWardrobeRefresh(refreshItems);
+  const { setScrollY } = usePullToRefreshControl();
 
   const [query, setQuery] = useState("");
   const [activeKey, setActiveKey] = useState("All");
@@ -219,7 +253,10 @@ export default function WardrobeScreen() {
   }, [items, query]);
 
   const itemsByTab = useMemo(() => {
-    const grouped: Record<string, WardrobeItem[]> = { All: queriedItems };
+    const grouped: Record<string, WardrobeItem[]> = {
+      All: queriedItems,
+      [FAVORITES_TAB]: queriedItems.filter((item) => Boolean(item.isFavorite)),
+    };
     for (const category of CATEGORIES) {
       grouped[category] = queriedItems.filter(
         (item) => item.category === category
@@ -230,21 +267,11 @@ export default function WardrobeScreen() {
 
   function handleTabChange(nextKey: string) {
     setActiveKey(nextKey);
-    refresh.setScrollY(scrollOffsetsRef.current[nextKey] ?? 0);
+    setScrollY(scrollOffsetsRef.current[nextKey] ?? 0);
   }
 
   return (
-    <View
-      style={[styles.container, { backgroundColor: colors.background }]}
-      {...refresh.containerProps}
-    >
-      <WardrobeRefreshIndicator
-        isRefreshing={refresh.isRefreshing}
-        isPulling={refresh.isPulling}
-        isArmed={refresh.isArmed}
-        pullProgress={refresh.pullProgress}
-      />
-
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
       <View style={styles.fixedTop}>
         <View
           style={[
@@ -279,6 +306,7 @@ export default function WardrobeScreen() {
             tabKey={tabKey}
             items={itemsByTab[tabKey] ?? []}
             allItemsCount={items.length}
+            hasQuery={query.trim() !== ""}
             cardWidth={cardWidth}
             tabBarSpace={tabBarSpace}
             isLoading={isLoading}
@@ -288,8 +316,6 @@ export default function WardrobeScreen() {
             onSaveOffset={(key, offset) => {
               scrollOffsetsRef.current[key] = offset;
             }}
-            onActiveScroll={refresh.scrollProps.onScroll}
-            onScrollEndDrag={refresh.scrollProps.onScrollEndDrag}
             onRetry={() => void refreshItems()}
           />
         )}

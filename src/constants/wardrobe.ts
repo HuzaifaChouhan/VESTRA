@@ -16,6 +16,7 @@ export type WardrobeItem = {
   colorName: string;
   imagePath?: string | null;
   imageUri?: string; // signed URL or local preview URI
+  isFavorite?: boolean;
 };
 
 export type Outfit = {
@@ -24,6 +25,7 @@ export type Outfit = {
   occasion: string;
   itemIds: string[];
   isFavorite?: boolean;
+  createdAt?: string;
 };
 
 export const OUTFIT_OCCASIONS = [

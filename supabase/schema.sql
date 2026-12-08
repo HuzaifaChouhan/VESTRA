@@ -72,6 +72,7 @@ create table if not exists public.items (
   color text not null,
   color_name text not null,
   image_path text,
+  is_favorite boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );

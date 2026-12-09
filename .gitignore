@@ -42,3 +42,14 @@ example
 # generated native folders
 /ios
 /android
+
+# build outputs
+*.apk
+*.aab
+
+# other env files (keep the example file)
+.env.*
+!.env.example
+
+# logs
+*.log

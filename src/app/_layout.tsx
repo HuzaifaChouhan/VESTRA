@@ -1,5 +1,9 @@
 import { AuthProvider, useAuth } from "@/auth/AuthProvider";
 import { isSupabaseConfigured } from "@/lib/supabase";
+import {
+  WalkthroughProvider,
+  useWalkthrough,
+} from "@/onboarding/WalkthroughProvider";
 import { OutfitsProvider } from "@/outfits/OutfitsProvider";
 import { ProfileProvider } from "@/profile/ProfileProvider";
 import { ThemeProvider, useTheme } from "@/theme/ThemeProvider";
@@ -17,6 +21,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 function RootStack() {
   const { colors, isDark } = useTheme();
   const { session, isLoading } = useAuth();
+  const { hasSeenWalkthrough, isLoaded: walkthroughLoaded } = useWalkthrough();
 
   if (!isSupabaseConfigured) {
     return (
@@ -40,11 +45,12 @@ function RootStack() {
     );
   }
 
-  if (isLoading) {
+  if (isLoading || !walkthroughLoaded) {
     return <View style={{ flex: 1, backgroundColor: colors.background }} />;
   }
 
   const isSignedIn = Boolean(session);
+  const signedOutRoute = hasSeenWalkthrough ? "/auth" : "/walkthrough";
 
   const base = isDark ? DarkTheme : DefaultTheme;
   const navigationTheme = {
@@ -69,7 +75,7 @@ function RootStack() {
           contentStyle: { backgroundColor: colors.background },
         }}
       >
-        <Stack.Protected guard={isSignedIn} redirectTo="/login">
+        <Stack.Protected guard={isSignedIn} redirectTo={signedOutRoute}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen
             name="add-item"
@@ -109,9 +115,24 @@ function RootStack() {
           />
         </Stack.Protected>
 
-        <Stack.Protected guard={!isSignedIn} redirectTo="/">
-          <Stack.Screen name="login" />
-          <Stack.Screen name="signup" />
+        <Stack.Protected
+          guard={!isSignedIn && !hasSeenWalkthrough}
+          redirectTo={isSignedIn ? "/" : "/auth"}
+        >
+          <Stack.Screen
+            name="walkthrough"
+            options={{ animation: "fade" }}
+          />
+        </Stack.Protected>
+
+        <Stack.Protected
+          guard={!isSignedIn && hasSeenWalkthrough}
+          redirectTo={isSignedIn ? "/" : "/walkthrough"}
+        >
+          <Stack.Screen
+            name="auth"
+            options={{ animation: "fade" }}
+          />
         </Stack.Protected>
       </Stack>
     </NavigationThemeProvider>
@@ -122,17 +143,19 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={styles.root}>
       <ThemeProvider>
-        <AuthProvider>
-          <ProfileProvider>
-            <WardrobeProvider>
-              <OutfitsProvider>
-                <AvatarTransitionProvider>
-                  <RootStack />
-                </AvatarTransitionProvider>
-              </OutfitsProvider>
-            </WardrobeProvider>
-          </ProfileProvider>
-        </AuthProvider>
+        <WalkthroughProvider>
+          <AuthProvider>
+            <ProfileProvider>
+              <WardrobeProvider>
+                <OutfitsProvider>
+                  <AvatarTransitionProvider>
+                    <RootStack />
+                  </AvatarTransitionProvider>
+                </OutfitsProvider>
+              </WardrobeProvider>
+            </ProfileProvider>
+          </AuthProvider>
+        </WalkthroughProvider>
       </ThemeProvider>
     </GestureHandlerRootView>
   );

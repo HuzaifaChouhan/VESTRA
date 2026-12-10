@@ -11,5 +11,5 @@ export default function AddItemScreen() {
     router.back();
   }
 
-  return <ItemForm submitLabel="Save item" onSubmit={handleSave} />;
+  return <ItemForm submitLabel="Save item" onSubmit={handleSave} enableBackgroundRemoval />;
 }

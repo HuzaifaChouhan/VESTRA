@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -8,6 +8,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -19,6 +20,7 @@ import {
   type ColorSwatch,
 } from "@/constants/itemOptions";
 import { CATEGORIES, type Category, type WardrobeItem } from "@/constants/wardrobe";
+import { removeBackground } from "@/lib/aiService";
 import { useTheme } from "@/theme/ThemeProvider";
 
 export type ItemFormValues = Omit<WardrobeItem, "id">;
@@ -28,6 +30,7 @@ type ItemFormProps = {
   submitLabel: string;
   onSubmit: (values: ItemFormValues) => void | Promise<void>;
   onCancel?: () => void;
+  enableBackgroundRemoval?: boolean;
 };
 
 function getInitialSwatch(initialItem?: WardrobeItem): ColorSwatch {
@@ -35,10 +38,21 @@ function getInitialSwatch(initialItem?: WardrobeItem): ColorSwatch {
   return { name: initialItem.colorName, hex: initialItem.color };
 }
 
-export function ItemForm({ initialItem, submitLabel, onSubmit, onCancel }: ItemFormProps) {
+export function ItemForm({
+  initialItem,
+  submitLabel,
+  onSubmit,
+  onCancel,
+  enableBackgroundRemoval = false,
+}: ItemFormProps) {
   const { colors } = useTheme();
 
   const [imageUri, setImageUri] = useState<string | null>(initialItem?.imageUri ?? null);
+  const [cutoutImageUri, setCutoutImageUri] = useState<string | null>(null);
+  const [useOriginalPhoto, setUseOriginalPhoto] = useState(false);
+  const [isRemovingBg, setIsRemovingBg] = useState(false);
+  const [bgStatusMessage, setBgStatusMessage] = useState("");
+  const [bgDebugReason, setBgDebugReason] = useState("");
   const [name, setName] = useState(initialItem?.name ?? "");
   const [category, setCategory] = useState<Category>(initialItem?.category ?? "Tops");
   const [swatch, setSwatch] = useState<ColorSwatch>(() => getInitialSwatch(initialItem));
@@ -46,9 +60,87 @@ export function ItemForm({ initialItem, submitLabel, onSubmit, onCancel }: ItemF
   const [submitError, setSubmitError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const isMountedRef = useRef(true);
+  const removalSeqRef = useRef(0);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const latestCategoryRef = useRef(category);
+  latestCategoryRef.current = category;
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      abortControllerRef.current?.abort();
+    };
+  }, []);
+
+  const showingCutout = Boolean(cutoutImageUri && !useOriginalPhoto);
+  const activeImageUri = showingCutout ? cutoutImageUri : imageUri;
+
+  function cancelPendingBackgroundRemoval() {
+    removalSeqRef.current += 1;
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+  }
+
+  async function processPhotoBackground(pickedUri: string) {
+    cancelPendingBackgroundRemoval();
+    const requestId = removalSeqRef.current;
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    setIsRemovingBg(true);
+    setBgStatusMessage("");
+    setBgDebugReason("");
+
+    try {
+      const resultUri = await removeBackground(
+        pickedUri,
+        latestCategoryRef.current,
+        controller.signal
+      );
+      if (!isMountedRef.current || requestId !== removalSeqRef.current) return;
+      setCutoutImageUri(resultUri);
+    } catch (err) {
+      if (
+        !isMountedRef.current ||
+        requestId !== removalSeqRef.current ||
+        controller.signal.aborted
+      ) {
+        return;
+      }
+      setCutoutImageUri(null);
+      setBgStatusMessage("Couldn't remove the background, using your original photo");
+      setBgDebugReason(err instanceof Error ? err.message : String(err));
+    } finally {
+      if (isMountedRef.current && requestId === removalSeqRef.current) {
+        setIsRemovingBg(false);
+      }
+    }
+  }
+
   function applyPickerResult(result: ImagePicker.ImagePickerResult) {
     if (result.canceled || !result.assets?.[0]?.uri) return;
-    setImageUri(result.assets[0].uri);
+    const pickedUri = result.assets[0].uri;
+    setImageUri(pickedUri);
+    setCutoutImageUri(null);
+    setUseOriginalPhoto(false);
+    setBgStatusMessage("");
+    setBgDebugReason("");
+
+    if (enableBackgroundRemoval) {
+      void processPhotoBackground(pickedUri);
+    }
+  }
+
+  function handleClearPhoto() {
+    cancelPendingBackgroundRemoval();
+    setImageUri(null);
+    setCutoutImageUri(null);
+    setUseOriginalPhoto(false);
+    setIsRemovingBg(false);
+    setBgStatusMessage("");
+    setBgDebugReason("");
   }
 
   async function pickFromGallery() {
@@ -81,7 +173,7 @@ export function ItemForm({ initialItem, submitLabel, onSubmit, onCancel }: ItemF
         category,
         color: swatch.hex,
         colorName: swatch.name,
-        imageUri: imageUri ?? undefined,
+        imageUri: activeImageUri ?? undefined,
       });
     } catch (err) {
       setSubmitError(
@@ -103,14 +195,36 @@ export function ItemForm({ initialItem, submitLabel, onSubmit, onCancel }: ItemF
       <View
         style={[
           styles.photo,
-          { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+          {
+            backgroundColor: showingCutout ? colors.surface : colors.surfaceAlt,
+            borderColor: colors.border,
+          },
         ]}
       >
-        {imageUri ? (
+        {activeImageUri ? (
           <>
-            <Image source={{ uri: imageUri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+            <Image
+              source={{ uri: activeImageUri }}
+              style={showingCutout ? styles.cutoutImage : StyleSheet.absoluteFill}
+              resizeMode={showingCutout ? "contain" : "cover"}
+            />
+            {isRemovingBg && (
+              <View style={[StyleSheet.absoluteFill, styles.removingOverlay]}>
+                <View
+                  style={[
+                    styles.removingPill,
+                    { backgroundColor: colors.surface, borderColor: colors.border },
+                  ]}
+                >
+                  <ActivityIndicator size="small" color={colors.primary} />
+                  <Text style={[styles.removingText, { color: colors.text }]}>
+                    Removing background...
+                  </Text>
+                </View>
+              </View>
+            )}
             <Pressable
-              onPress={() => setImageUri(null)}
+              onPress={handleClearPhoto}
               accessibilityRole="button"
               accessibilityLabel="Remove photo"
               hitSlop={8}
@@ -145,6 +259,46 @@ export function ItemForm({ initialItem, submitLabel, onSubmit, onCancel }: ItemF
           <Text style={[styles.photoButtonText, { color: colors.text }]}>Gallery</Text>
         </Pressable>
       </View>
+
+      {cutoutImageUri && !isRemovingBg && (
+        <View
+          style={[
+            styles.toggleRow,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          <Text style={[styles.toggleLabel, { color: colors.text }]}>
+            Use original photo
+          </Text>
+          <Switch
+            value={useOriginalPhoto}
+            onValueChange={setUseOriginalPhoto}
+            trackColor={{ false: colors.border, true: colors.primary }}
+            thumbColor={colors.surface}
+          />
+        </View>
+      )}
+
+      {bgStatusMessage !== "" && !isRemovingBg && (
+        <View
+          style={[
+            styles.bgStatusRow,
+            { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+          ]}
+        >
+          <Ionicons name="information-circle-outline" size={16} color={colors.textMuted} />
+          <View style={styles.bgStatusTextWrap}>
+            <Text style={[styles.bgStatusText, { color: colors.textMuted }]}>
+              {bgStatusMessage}
+            </Text>
+            {__DEV__ && bgDebugReason !== "" && (
+              <Text style={[styles.bgDebugText, { color: colors.textMuted }]}>
+                {bgDebugReason}
+              </Text>
+            )}
+          </View>
+        </View>
+      )}
 
       {/* Name */}
       <Text style={[styles.label, { color: colors.textMuted }]}>NAME</Text>
@@ -296,6 +450,46 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   photoButtonText: { fontSize: 14, fontWeight: "600" },
+  cutoutImage: { width: "88%", height: "88%" },
+  removingOverlay: {
+    backgroundColor: "rgba(0, 0, 0, 0.32)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  removingPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  removingText: { fontSize: 13, fontWeight: "600" },
+  toggleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  toggleLabel: { fontSize: 13, fontWeight: "600" },
+  bgStatusRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  bgStatusTextWrap: { flex: 1, gap: 2 },
+  bgStatusText: { fontSize: 12, lineHeight: 16 },
+  bgDebugText: { fontSize: 11, lineHeight: 14, opacity: 0.85 },
   label: { fontSize: 12, fontWeight: "700", letterSpacing: 0.8, marginTop: 24, marginBottom: 8 },
   input: {
     height: 48,

@@ -1,0 +1,20 @@
+# Virtual environments
+venv/
+.venv/
+
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Environment files
+.env
+.env.*
+
+# Model caches & local test outputs
+.u2net/
+u2net/
+models/
+*.onnx
+out.png

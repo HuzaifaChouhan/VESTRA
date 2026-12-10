@@ -2,6 +2,7 @@ import { File } from "expo-file-system";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { Platform } from "react-native";
 
+import { isCutoutUri } from "@/lib/aiService";
 import { supabase } from "@/lib/supabase";
 
 const BUCKET = "item-photos";
@@ -9,8 +10,12 @@ const MAX_DIMENSION = 1000;
 const JPEG_QUALITY = 0.78;
 const SIGNED_URL_TTL_SECONDS = 60 * 60; // 1 hour
 
-export function getItemPhotoPath(userId: string, itemId: string) {
-  return `${userId}/${itemId}.jpg`;
+export function getItemPhotoPath(
+  userId: string,
+  itemId: string,
+  extension: "jpg" | "png" = "jpg"
+) {
+  return `${userId}/${itemId}.${extension}`;
 }
 
 export function getProfileAvatarPath(userId: string) {
@@ -62,8 +67,26 @@ export async function uploadItemPhoto(
   itemId: string,
   localUri: string
 ): Promise<string> {
+  if (isCutoutUri(localUri)) {
+    const path = getItemPhotoPath(userId, itemId, "png");
+    const bytes = await readBytesForUpload(localUri);
+
+    const { error } = await supabase.storage
+      .from(BUCKET)
+      .upload(path, bytes, {
+        contentType: "image/png",
+        upsert: true,
+      });
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    return path;
+  }
+
   return compressAndUploadJpeg(
-    getItemPhotoPath(userId, itemId),
+    getItemPhotoPath(userId, itemId, "jpg"),
     localUri,
     MAX_DIMENSION,
     JPEG_QUALITY

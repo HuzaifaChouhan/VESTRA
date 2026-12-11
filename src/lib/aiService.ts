@@ -2,6 +2,8 @@ import { File, Paths } from "expo-file-system";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { Platform } from "react-native";
 
+import { supabase } from "@/lib/supabase";
+
 const MAX_INPUT_DIMENSION = 1280;
 const RESIZE_JPEG_QUALITY = 0.85;
 const REQUEST_TIMEOUT_MS = 60_000;
@@ -19,6 +21,15 @@ const CATEGORY_MAP: Record<string, string> = {
 };
 
 const cutoutUriRegistry = new Set<string>();
+
+export class DailyLimitReachedError extends Error {
+  constructor(
+    message = "You've used all your cutouts for today. Using your original photo."
+  ) {
+    super(message);
+    this.name = "DailyLimitReachedError";
+  }
+}
 
 export function mapAppCategoryToServiceCategory(
   category?: string | null
@@ -69,6 +80,15 @@ export async function removeBackground(
       throw new Error("AI service URL is using placeholder value");
     }
 
+    const {
+      data: { session },
+      error: sessionError,
+    } = await supabase.auth.getSession();
+    const accessToken = session?.access_token?.trim();
+    if (sessionError || !accessToken) {
+      throw new Error(sessionError?.message || "No active session");
+    }
+
     const context = ImageManipulator.manipulate(imageUri, {
       maxWidth: MAX_INPUT_DIMENSION,
       maxHeight: MAX_INPUT_DIMENSION,
@@ -104,6 +124,9 @@ export async function removeBackground(
 
     const response = await fetch(endpoint, {
       method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
       body: formData,
       signal: controller.signal,
     });
@@ -111,6 +134,9 @@ export async function removeBackground(
 
     if (!response.ok) {
       responseText = await response.text().catch(() => "");
+      if (httpStatus === 429) {
+        throw new DailyLimitReachedError();
+      }
       const detail = responseText ? `: ${responseText}` : "";
       throw new Error(`HTTP ${httpStatus}${detail}`);
     }

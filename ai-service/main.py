@@ -1,16 +1,21 @@
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 import gc
 from io import BytesIO
 import logging
 import os
+from pathlib import Path
 from typing import Literal
 
 import cv2
-from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
+from dotenv import load_dotenv
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
+import httpx
 import numpy as np
 import onnxruntime as ort
 from PIL import Image, ImageChops, ImageFilter, ImageOps, UnidentifiedImageError
@@ -18,8 +23,34 @@ from rembg import remove
 from rembg.sessions import sessions_class
 from rembg.sessions.u2net import U2netSession
 
+load_dotenv(Path(__file__).resolve().parent / ".env")
+
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("vestra.ai_service")
+
+SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
+SUPABASE_PUBLISHABLE_KEY = os.environ.get("SUPABASE_PUBLISHABLE_KEY", "").strip()
+AUTH_VERIFY_TIMEOUT_SECONDS = 10.0
+DEFAULT_DAILY_CUTOUT_LIMIT = 10
+
+
+def _get_daily_cutout_limit() -> int:
+    raw = os.environ.get("DAILY_CUTOUT_LIMIT", "").strip()
+    if not raw:
+        return DEFAULT_DAILY_CUTOUT_LIMIT
+    try:
+        parsed = int(raw)
+        return max(0, parsed)
+    except ValueError:
+        logger.warning(
+            "Invalid DAILY_CUTOUT_LIMIT=%r; falling back to %d.",
+            raw,
+            DEFAULT_DAILY_CUTOUT_LIMIT,
+        )
+        return DEFAULT_DAILY_CUTOUT_LIMIT
+
+
+DAILY_CUTOUT_LIMIT = _get_daily_cutout_limit()
 
 MODEL_NAME = (
     os.getenv("MODEL_NAME", "isnet-general-use").strip() or "isnet-general-use"
@@ -112,6 +143,7 @@ def _create_session(model_name: str):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    app.state.http_client = httpx.AsyncClient(timeout=AUTH_VERIFY_TIMEOUT_SECONDS)
     logger.info(
         "Loading background removal models '%s' and '%s'...",
         MODEL_NAME,
@@ -129,7 +161,209 @@ async def lifespan(app: FastAPI):
         logger.exception("Failed to load rembg models at startup.")
         app.state.isnet_session = None
         app.state.cloth_session = None
-    yield
+
+    try:
+        yield
+    finally:
+        http_client = getattr(app.state, "http_client", None)
+        if http_client is not None:
+            await http_client.aclose()
+
+
+@dataclass(frozen=True)
+class AuthenticatedUser:
+    user_id: str
+    token: str
+
+
+def _get_supabase_config() -> tuple[str, str]:
+    supabase_url = (
+        os.environ.get("SUPABASE_URL", "").strip().rstrip("/") or SUPABASE_URL
+    )
+    supabase_key = (
+        os.environ.get("SUPABASE_PUBLISHABLE_KEY", "").strip()
+        or SUPABASE_PUBLISHABLE_KEY
+    )
+    return supabase_url, supabase_key
+
+
+def _utc_day_bounds() -> tuple[str, str]:
+    now_utc = datetime.now(timezone.utc)
+    today_start = now_utc.replace(hour=0, minute=0, second=0, microsecond=0)
+    next_midnight = today_start + timedelta(days=1)
+    return (
+        today_start.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        next_midnight.strftime("%Y-%m-%dT%H:%M:%SZ"),
+    )
+
+
+def _parse_content_range_total(header_value: str | None) -> int | None:
+    if not header_value or "/" not in header_value:
+        return None
+    total_part = header_value.rsplit("/", 1)[-1].strip()
+    if total_part.isdigit():
+        return int(total_part)
+    return None
+
+
+async def _verify_supabase_user(
+    request: Request,
+    authorization: str | None = Header(default=None),
+) -> AuthenticatedUser:
+    """Verify the caller's Supabase Bearer token via /auth/v1/user and return user id + token."""
+    if not authorization:
+        raise HTTPException(
+            status_code=401,
+            detail="Missing Authorization Bearer token.",
+        )
+
+    parts = authorization.strip().split(None, 1)
+    if len(parts) != 2 or parts[0].lower() != "bearer" or not parts[1].strip():
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid Authorization header.",
+        )
+    token = parts[1].strip()
+
+    supabase_url, supabase_key = _get_supabase_config()
+    if not supabase_url or not supabase_key:
+        logger.error("SUPABASE_URL or SUPABASE_PUBLISHABLE_KEY is not configured.")
+        raise HTTPException(
+            status_code=500,
+            detail="Authentication is not configured on the server.",
+        )
+
+    auth_url = f"{supabase_url}/auth/v1/user"
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "apikey": supabase_key,
+    }
+    http_client = getattr(request.app.state, "http_client", None)
+
+    try:
+        if http_client is not None:
+            auth_response = await http_client.get(auth_url, headers=headers)
+        else:
+            async with httpx.AsyncClient(
+                timeout=AUTH_VERIFY_TIMEOUT_SECONDS
+            ) as client:
+                auth_response = await client.get(auth_url, headers=headers)
+    except httpx.HTTPError as exc:
+        logger.warning("Failed to reach Supabase Auth to verify token: %s", exc)
+        raise HTTPException(
+            status_code=401,
+            detail="Could not verify authentication token.",
+        ) from exc
+
+    if auth_response.status_code != 200:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or expired authentication token.",
+        )
+
+    try:
+        payload = auth_response.json()
+        user_id = payload.get("id") if isinstance(payload, dict) else None
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid authentication response.",
+        ) from exc
+
+    if not isinstance(user_id, str) or not user_id.strip():
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid authentication response.",
+        )
+
+    return AuthenticatedUser(user_id=user_id.strip(), token=token)
+
+
+async def _count_today_usage(
+    request: Request,
+    auth_user: AuthenticatedUser,
+    today_start_utc: str,
+) -> int:
+    """Count today's rows for this user in public.ai_usage using their JWT."""
+    supabase_url, supabase_key = _get_supabase_config()
+    usage_url = f"{supabase_url}/rest/v1/ai_usage"
+    params = [
+        ("select", "id"),
+        ("user_id", f"eq.{auth_user.user_id}"),
+        ("created_at", f"gte.{today_start_utc}"),
+    ]
+    headers = {
+        "Authorization": f"Bearer {auth_user.token}",
+        "apikey": supabase_key,
+        "Prefer": "count=exact",
+    }
+    http_client = getattr(request.app.state, "http_client", None)
+
+    try:
+        if http_client is not None:
+            resp = await http_client.get(usage_url, params=params, headers=headers)
+        else:
+            async with httpx.AsyncClient(
+                timeout=AUTH_VERIFY_TIMEOUT_SECONDS
+            ) as client:
+                resp = await client.get(usage_url, params=params, headers=headers)
+    except httpx.HTTPError as exc:
+        logger.warning("Failed to query public.ai_usage count: %s", exc)
+        return 0
+
+    if resp.status_code not in (200, 206):
+        logger.warning(
+            "Supabase public.ai_usage count returned status %d: %s",
+            resp.status_code,
+            resp.text,
+        )
+        return 0
+
+    parsed_total = _parse_content_range_total(resp.headers.get("content-range"))
+    if parsed_total is not None:
+        return parsed_total
+
+    try:
+        rows = resp.json()
+        if isinstance(rows, list):
+            return len(rows)
+    except ValueError:
+        pass
+    return 0
+
+
+async def _record_cutout_usage(
+    request: Request,
+    auth_user: AuthenticatedUser,
+) -> None:
+    """Insert one cutout usage row into public.ai_usage; log and ignore errors."""
+    supabase_url, supabase_key = _get_supabase_config()
+    usage_url = f"{supabase_url}/rest/v1/ai_usage"
+    headers = {
+        "Authorization": f"Bearer {auth_user.token}",
+        "apikey": supabase_key,
+        "Content-Type": "application/json",
+        "Prefer": "return=minimal",
+    }
+    payload = {"kind": "cutout"}
+    http_client = getattr(request.app.state, "http_client", None)
+
+    try:
+        if http_client is not None:
+            resp = await http_client.post(usage_url, headers=headers, json=payload)
+        else:
+            async with httpx.AsyncClient(
+                timeout=AUTH_VERIFY_TIMEOUT_SECONDS
+            ) as client:
+                resp = await client.post(usage_url, headers=headers, json=payload)
+        if resp.status_code not in (200, 201, 204):
+            logger.warning(
+                "Failed to insert public.ai_usage row (status %d): %s",
+                resp.status_code,
+                resp.text,
+            )
+    except httpx.HTTPError as exc:
+        logger.warning("Failed to insert public.ai_usage row: %s", exc)
 
 
 app = FastAPI(
@@ -144,7 +378,7 @@ app.add_middleware(
     allow_origins=["*"],
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["X-Cutout-Mode"],
+    expose_headers=["X-Cutout-Mode", "X-Cutouts-Remaining"],
 )
 
 
@@ -471,8 +705,25 @@ async def remove_background(
             "footwear, bags, accessories."
         ),
     ),
+    auth_user: AuthenticatedUser = Depends(_verify_supabase_user),
 ):
+    request.state.user_id = auth_user.user_id
     resolved_mode, normalized_category = _resolve_cutout_mode(mode, category)
+
+    daily_limit = _get_daily_cutout_limit()
+    today_start_utc, resets_at_utc = _utc_day_bounds()
+    used_today = await _count_today_usage(request, auth_user, today_start_utc)
+    if used_today >= daily_limit:
+        return JSONResponse(
+            status_code=429,
+            content={
+                "detail": "Daily limit reached",
+                "message": "Daily limit reached",
+                "limit": daily_limit,
+                "resets_at": resets_at_utc,
+            },
+            headers={"X-Cutouts-Remaining": "0"},
+        )
 
     if not file.filename:
         raise HTTPException(status_code=400, detail="Missing image filename.")
@@ -530,8 +781,14 @@ async def remove_background(
         del raw_bytes
         gc.collect()
 
+    await _record_cutout_usage(request, auth_user)
+    remaining = max(0, daily_limit - (used_today + 1))
+
     return Response(
         content=png_bytes,
         media_type="image/png",
-        headers={"X-Cutout-Mode": used_mode},
+        headers={
+            "X-Cutout-Mode": used_mode,
+            "X-Cutouts-Remaining": str(remaining),
+        },
     )

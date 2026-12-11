@@ -20,7 +20,7 @@ import {
   type ColorSwatch,
 } from "@/constants/itemOptions";
 import { CATEGORIES, type Category, type WardrobeItem } from "@/constants/wardrobe";
-import { removeBackground } from "@/lib/aiService";
+import { DailyLimitReachedError, removeBackground } from "@/lib/aiService";
 import { useTheme } from "@/theme/ThemeProvider";
 
 export type ItemFormValues = Omit<WardrobeItem, "id">;
@@ -110,8 +110,15 @@ export function ItemForm({
         return;
       }
       setCutoutImageUri(null);
-      setBgStatusMessage("Couldn't remove the background, using your original photo");
-      setBgDebugReason(err instanceof Error ? err.message : String(err));
+      if (err instanceof DailyLimitReachedError) {
+        setBgStatusMessage(
+          "You've used all your cutouts for today. Using your original photo."
+        );
+        setBgDebugReason("");
+      } else {
+        setBgStatusMessage("Couldn't remove the background, using your original photo");
+        setBgDebugReason(err instanceof Error ? err.message : String(err));
+      }
     } finally {
       if (isMountedRef.current && requestId === removalSeqRef.current) {
         setIsRemovingBg(false);

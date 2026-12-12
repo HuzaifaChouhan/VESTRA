@@ -30,7 +30,13 @@ import {
   SkeletonCrossfade,
   useDelayedLoading,
 } from "@/components/Skeleton";
-import { CATEGORY_ICONS } from "@/constants/itemOptions";
+import {
+  CATEGORY_ICONS,
+  ITEM_IMAGE_BG,
+  ITEM_IMAGE_BORDER,
+  formatItemKindLabel,
+  getItemDisplayColor,
+} from "@/constants/itemOptions";
 import type { Outfit, WardrobeItem } from "@/constants/wardrobe";
 import { useLocalWeather } from "@/hooks/useLocalWeather";
 import { useOutfits } from "@/outfits/OutfitsProvider";
@@ -140,7 +146,9 @@ function PieceThumbnail({
           width: size,
           height: size,
           borderRadius: radius,
-          backgroundColor: item.color,
+          backgroundColor: item.imageUri ? ITEM_IMAGE_BG : getItemDisplayColor(item),
+          borderWidth: item.imageUri ? 1 : 0,
+          borderColor: ITEM_IMAGE_BORDER,
         },
       ]}
     >
@@ -322,7 +330,13 @@ function HomeFeed({
               previewPieces.length === 1
                 ? styles.collageSingle
                 : slotStyles[index] ?? styles.collageFrontCenter,
-              { backgroundColor: piece.color },
+              piece.imageUri
+                ? {
+                    backgroundColor: ITEM_IMAGE_BG,
+                    borderWidth: 1,
+                    borderColor: ITEM_IMAGE_BORDER,
+                  }
+                : { backgroundColor: getItemDisplayColor(piece) },
             ]}
           >
             {piece.imageUri ? (
@@ -919,7 +933,13 @@ function HomeFeed({
                           <View
                             style={[
                               styles.recentItemMedia,
-                              { backgroundColor: item.color },
+                              item.imageUri
+                                ? {
+                                    backgroundColor: ITEM_IMAGE_BG,
+                                    borderBottomWidth: 1,
+                                    borderBottomColor: ITEM_IMAGE_BORDER,
+                                  }
+                                : { backgroundColor: getItemDisplayColor(item) },
                             ]}
                           >
                             {item.imageUri ? (
@@ -977,15 +997,26 @@ function HomeFeed({
                             >
                               {item.name}
                             </Text>
-                            <Text
-                              style={[
-                                styles.recentItemMeta,
-                                { color: colors.textMuted },
-                              ]}
-                              numberOfLines={1}
-                            >
-                              {item.category} · {item.colorName}
-                            </Text>
+                            <View style={styles.recentItemMetaRow}>
+                              <View
+                                style={[
+                                  styles.recentItemColorDot,
+                                  {
+                                    backgroundColor: getItemDisplayColor(item),
+                                    borderColor: colors.border,
+                                  },
+                                ]}
+                              />
+                              <Text
+                                style={[
+                                  styles.recentItemMeta,
+                                  { color: colors.textMuted },
+                                ]}
+                                numberOfLines={1}
+                              >
+                                {formatItemKindLabel(item)} · {item.colorName}
+                              </Text>
+                            </View>
                             <Text
                               style={[
                                 styles.recentItemAge,
@@ -1379,7 +1410,19 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "700",
   },
+  recentItemMetaRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+  },
+  recentItemColorDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    borderWidth: 1,
+  },
   recentItemMeta: {
+    flex: 1,
     fontSize: 12,
   },
   recentItemAge: {

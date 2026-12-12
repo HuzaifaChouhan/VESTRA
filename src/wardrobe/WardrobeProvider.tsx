@@ -9,7 +9,10 @@ import {
 import { Alert } from "react-native";
 
 import { useAuth } from "@/auth/AuthProvider";
-import type { Category, WardrobeItem } from "@/constants/wardrobe";
+import {
+  normalizeCategory,
+  type WardrobeItem,
+} from "@/constants/wardrobe";
 import { supabase } from "@/lib/supabase";
 import {
   deleteItemPhoto,
@@ -18,12 +21,22 @@ import {
   uploadItemPhoto,
 } from "@/storage/itemPhotos";
 
+const ITEM_SELECT_COLUMNS =
+  "id, name, category, type, color, color_name, color_hex, style, season, brand, size, notes, image_path, is_favorite";
+
 type ItemRow = {
   id: string;
   name: string;
-  category: Category;
+  category: string;
+  type: string | null;
   color: string;
   color_name: string;
+  color_hex: string | null;
+  style: string | null;
+  season: string | null;
+  brand: string | null;
+  size: string | null;
+  notes: string | null;
   image_path: string | null;
   is_favorite: boolean;
 };
@@ -48,9 +61,16 @@ function mapRowToItem(row: ItemRow, signedUrl?: string): WardrobeItem {
   return {
     id: row.id,
     name: row.name,
-    category: row.category,
+    category: normalizeCategory(row.category),
+    type: row.type,
     color: row.color,
     colorName: row.color_name,
+    colorHex: row.color_hex,
+    style: row.style,
+    season: row.season,
+    brand: row.brand,
+    size: row.size,
+    notes: row.notes,
     imagePath: row.image_path,
     imageUri: signedUrl,
     isFavorite: Boolean(row.is_favorite),
@@ -79,7 +99,7 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
     try {
       const { data, error: fetchError } = await supabase
         .from("items")
-        .select("id, name, category, color, color_name, image_path, is_favorite")
+        .select(ITEM_SELECT_COLUMNS)
         .eq("user_id", userId)
         .order("created_at", { ascending: true });
 
@@ -125,13 +145,20 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
       .insert({
         user_id: userId,
         name: item.name,
-        category: item.category,
+        category: normalizeCategory(item.category),
+        type: item.type ?? null,
         color: item.color,
         color_name: item.colorName,
+        color_hex: item.colorHex ?? null,
+        style: item.style ?? null,
+        season: item.season ?? null,
+        brand: item.brand ?? null,
+        size: item.size ?? null,
+        notes: item.notes ?? null,
         image_path: null,
         is_favorite: Boolean(item.isFavorite),
       })
-      .select("id, name, category, color, color_name, image_path, is_favorite")
+      .select(ITEM_SELECT_COLUMNS)
       .single();
 
     if (insertError) {
@@ -151,7 +178,7 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
           .update({ image_path: uploadedPath })
           .eq("id", finalRow.id)
           .eq("user_id", userId)
-          .select("id, name, category, color, color_name, image_path, is_favorite")
+          .select(ITEM_SELECT_COLUMNS)
           .single();
 
         if (pathError) {
@@ -190,9 +217,20 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
 
     const dbUpdates: Record<string, unknown> = {};
     if (updates.name !== undefined) dbUpdates.name = updates.name;
-    if (updates.category !== undefined) dbUpdates.category = updates.category;
+    if (updates.category !== undefined) {
+      dbUpdates.category = normalizeCategory(updates.category);
+    }
+    if ("type" in updates) dbUpdates.type = updates.type ?? null;
     if (updates.color !== undefined) dbUpdates.color = updates.color;
     if (updates.colorName !== undefined) dbUpdates.color_name = updates.colorName;
+    if ("colorHex" in updates) {
+      dbUpdates.color_hex = updates.colorHex ?? null;
+    }
+    if ("style" in updates) dbUpdates.style = updates.style ?? null;
+    if ("season" in updates) dbUpdates.season = updates.season ?? null;
+    if ("brand" in updates) dbUpdates.brand = updates.brand ?? null;
+    if ("size" in updates) dbUpdates.size = updates.size ?? null;
+    if ("notes" in updates) dbUpdates.notes = updates.notes ?? null;
     if (updates.isFavorite !== undefined) {
       dbUpdates.is_favorite = updates.isFavorite;
     }
@@ -224,7 +262,7 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
       .update(dbUpdates)
       .eq("id", id)
       .eq("user_id", userId)
-      .select("id, name, category, color, color_name, image_path, is_favorite")
+      .select(ITEM_SELECT_COLUMNS)
       .single();
 
     if (updateError) {

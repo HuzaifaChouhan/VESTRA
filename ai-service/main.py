@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+import colorsys
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import gc
@@ -60,8 +61,11 @@ CLOTH_MODEL_NAME = (
 )
 MAX_FILE_BYTES = 10 * 1024 * 1024  # 10 MB
 MAX_IMAGE_SIDE = 1024
+ANALYZE_MAX_SIDE = 320
 TRIM_PADDING_PX = 16
 ALPHA_CUTOFF = 40
+ANALYZE_ALPHA_MIN = 128
+ANALYZE_KMEANS_CLUSTERS = 3
 MIN_BLOB_RATIO = 0.03
 EDGE_BLUR_RADIUS = 1
 ALPHA_BBOX_THRESHOLD = 10
@@ -77,60 +81,23 @@ ALLOWED_CONTENT_TYPES = {
 ALLOWED_PIL_FORMATS = {"JPEG", "PNG", "WEBP"}
 
 CutoutMode = Literal["combined", "isnet", "cloth"]
-ClothClass = Literal["upper", "lower"]
-
-CATEGORY_MODE_MAP: dict[str, CutoutMode] = {
-    "tops": "combined",
-    "bottoms": "combined",
-    "dresses": "combined",
-    "ethnic": "combined",
-    "outerwear": "combined",
-    "footwear": "isnet",
-    "bags": "isnet",
-    "accessories": "isnet",
-}
-
-CATEGORY_CLOTH_CLASS_MAP: dict[str, ClothClass | None] = {
-    "tops": "upper",
-    "outerwear": "upper",
-    "bottoms": "lower",
-    "dresses": None,
-    "ethnic": None,
-}
 
 
 class InvalidImageError(Exception):
     """Raised when uploaded bytes cannot be decoded as a supported image."""
 
 
-def _resolve_cutout_mode(
-    mode: CutoutMode | None,
-    category: str | None,
-) -> tuple[CutoutMode, str | None]:
-    """Validate optional category and resolve the segmentation mode and category."""
-    normalized_category: str | None = None
-    if category is not None:
-        normalized_category = category.strip().lower()
-        if normalized_category not in CATEGORY_MODE_MAP:
-            allowed = ", ".join(CATEGORY_MODE_MAP)
-            raise HTTPException(
-                status_code=400,
-                detail=f"Unknown category '{category}'. Allowed categories: {allowed}.",
-            )
-
-    if mode is not None:
-        return mode, normalized_category
-    if normalized_category is not None:
-        return CATEGORY_MODE_MAP[normalized_category], normalized_category
-    return "combined", None
-
-
-def _create_session(model_name: str):
-    """Create a rembg session with bounded ONNX Runtime CPU memory settings."""
+def _create_ort_session_options() -> ort.SessionOptions:
     sess_opts = ort.SessionOptions()
     sess_opts.enable_cpu_mem_arena = False
     sess_opts.enable_mem_pattern = False
     sess_opts.intra_op_num_threads = 2
+    return sess_opts
+
+
+def _create_session(model_name: str):
+    """Create a rembg session with bounded ONNX Runtime CPU memory settings."""
+    sess_opts = _create_ort_session_options()
 
     session_class = U2netSession
     for candidate in sessions_class:
@@ -417,28 +384,20 @@ def _get_isnet_mask(image: Image.Image, session: object) -> np.ndarray:
 def _get_cloth_mask(
     image: Image.Image,
     session: object,
-    cloth_class: ClothClass | None = None,
 ) -> np.ndarray:
-    # u2net_cloth_seg returns [upper, lower, full] stacked vertically unless cloth_category is set.
+    # u2net_cloth_seg returns [upper, lower, full] stacked vertically; combine all classes.
     raw_mask = None
     gray_mask = None
     resized = None
     arr = None
     slices = None
     try:
-        remove_kwargs: dict[str, object] = {"session": session, "only_mask": True}
-        if cloth_class is not None:
-            remove_kwargs["cloth_category"] = cloth_class
-        raw_mask = remove(image, **remove_kwargs)
+        raw_mask = remove(image, session=session, only_mask=True)
         gray_mask = raw_mask if raw_mask.mode == "L" else raw_mask.convert("L")
         arr = np.array(gray_mask, dtype=np.uint8, copy=True)
         expected_height = image.height
         if arr.shape[0] == expected_height * 3 and arr.shape[1] == image.width:
             slices = np.array_split(arr, 3, axis=0)
-            if cloth_class == "upper":
-                return slices[0].copy()
-            if cloth_class == "lower":
-                return slices[1].copy()
             return np.maximum.reduce(slices)
         if arr.shape[:2] != (expected_height, image.width):
             resized = gray_mask.resize(image.size, Image.Resampling.BILINEAR)
@@ -530,13 +489,179 @@ def _trim_transparent_borders(image: Image.Image, padding: int) -> Image.Image:
         del mask, alpha
 
 
+def _decode_uploaded_rgba(raw_bytes: bytes, max_side: int, resampling: Image.Resampling) -> Image.Image:
+    oriented = None
+    try:
+        with BytesIO(raw_bytes) as input_buffer, Image.open(input_buffer) as opened:
+            if opened.format not in ALLOWED_PIL_FORMATS:
+                raise InvalidImageError(
+                    "Unsupported image format. Please upload a JPEG, PNG, or WebP image."
+                )
+            oriented = ImageOps.exif_transpose(opened)
+            prepared = oriented.convert("RGBA")
+    except InvalidImageError:
+        raise
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
+        raise InvalidImageError("Invalid or corrupted image file.") from exc
+    finally:
+        if oriented is not None:
+            try:
+                oriented.close()
+            except Exception:
+                pass
+        del oriented
+
+    if max(prepared.size) > max_side:
+        prepared.thumbnail((max_side, max_side), resampling)
+    return prepared
+
+
+def _classify_rgb_hsv(r: int, g: int, b: int) -> str:
+    """Name an sRGB triple using saturation/lightness and hue-aware HSV rules."""
+    h, s, v = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)
+    h_deg = h * 360.0
+
+    if v < 0.16:
+        return "Black"
+
+    if s < 0.16:
+        if v <= 0.30:
+            return "Black"
+        if v >= 0.85:
+            return "White"
+        if 20.0 <= h_deg <= 55.0 and v >= 0.62 and s >= 0.08:
+            return "Beige"
+        return "Grey"
+
+    if s < 0.30 and 20.0 <= h_deg <= 55.0 and 0.55 <= v < 0.88:
+        return "Beige"
+
+    if h_deg < 15.0 or h_deg >= 342.0:
+        if v < 0.60:
+            return "Maroon"
+        if s < 0.50 and v > 0.72:
+            return "Pink"
+        return "Red"
+
+    if h_deg < 38.0:
+        if v < 0.62:
+            return "Brown"
+        return "Orange"
+
+    if h_deg < 70.0:
+        if v < 0.45:
+            return "Brown"
+        return "Yellow"
+
+    if h_deg < 155.0:
+        return "Green"
+
+    if h_deg < 195.0:
+        return "Teal"
+
+    if h_deg < 258.0:
+        if v < 0.46:
+            return "Navy"
+        return "Blue"
+
+    if h_deg < 318.0:
+        return "Purple"
+
+    if v < 0.45:
+        return "Maroon"
+    return "Pink"
+
+
+def _lab_centroid_to_rgb(lab_center: np.ndarray) -> tuple[int, int, int]:
+    rgb_float = cv2.cvtColor(
+        lab_center.astype(np.float32).reshape(1, 1, 3), cv2.COLOR_Lab2RGB
+    ).reshape(3)
+    rgb_clamped = np.clip(np.round(rgb_float * 255.0), 0, 255).astype(int)
+    return int(rgb_clamped[0]), int(rgb_clamped[1]), int(rgb_clamped[2])
+
+
+def _analyze_item_colors_sync(raw_bytes: bytes) -> dict[str, str]:
+    prepared = None
+    rgba = None
+    opaque_rgb = None
+    rgb_norm = None
+    lab_pixels = None
+    labels = None
+    centers = None
+    try:
+        prepared = _decode_uploaded_rgba(
+            raw_bytes, ANALYZE_MAX_SIDE, Image.Resampling.NEAREST
+        )
+        rgba = np.asarray(prepared, dtype=np.uint8)
+        opaque_rgb = rgba[rgba[:, :, 3] >= ANALYZE_ALPHA_MIN][:, :3]
+        if len(opaque_rgb) == 0:
+            raise InvalidImageError("Image has no opaque pixels to analyze.")
+
+        rgb_norm = (opaque_rgb.astype(np.float32) / 255.0).reshape(-1, 1, 3)
+        lab_pixels = cv2.cvtColor(rgb_norm, cv2.COLOR_RGB2Lab).reshape(-1, 3)
+
+        k = min(ANALYZE_KMEANS_CLUSTERS, len(lab_pixels))
+        criteria = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 20, 0.5)
+        _compactness, labels, centers = cv2.kmeans(
+            lab_pixels,
+            k,
+            None,
+            criteria,
+            3,
+            cv2.KMEANS_PP_CENTERS,
+        )
+
+        counts = np.bincount(labels.ravel(), minlength=k)
+        main_idx = int(np.argmax(counts))
+        r, g, b = _lab_centroid_to_rgb(centers[main_idx])
+        color_hex = f"#{r:02X}{g:02X}{b:02X}"
+        color_name = _classify_rgb_hsv(r, g, b)
+
+        return {
+            "color": color_name,
+            "color_hex": color_hex,
+        }
+    finally:
+        if prepared is not None:
+            try:
+                prepared.close()
+            except Exception:
+                pass
+        del prepared, rgba, opaque_rgb, rgb_norm, lab_pixels, labels, centers
+
+
+async def _read_validated_upload(file: UploadFile) -> bytes:
+    if not file.filename:
+        raise HTTPException(status_code=400, detail="Missing image filename.")
+
+    content_type = (file.content_type or "").split(";")[0].strip().lower()
+    if (
+        content_type
+        and content_type != "application/octet-stream"
+        and content_type not in ALLOWED_CONTENT_TYPES
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported file type. Allowed types: JPEG, PNG, WebP.",
+        )
+
+    raw_bytes = await file.read(MAX_FILE_BYTES + 1)
+    if len(raw_bytes) == 0:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+    if len(raw_bytes) > MAX_FILE_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail="File is too large. Maximum allowed size is 10 MB.",
+        )
+    return raw_bytes
+
+
 def _process_image_sync(
     raw_bytes: bytes,
     isnet_session: object,
     cloth_session: object,
     trim: bool,
     mode: CutoutMode,
-    category: str | None = None,
 ) -> tuple[bytes, CutoutMode]:
     oriented = None
     prepared = None
@@ -574,9 +699,6 @@ def _process_image_sync(
                 (MAX_IMAGE_SIDE, MAX_IMAGE_SIDE), Image.Resampling.LANCZOS
             )
 
-        cloth_class = (
-            CATEGORY_CLOTH_CLASS_MAP.get(category) if category is not None else None
-        )
         used_mode: CutoutMode = mode
         if mode == "isnet":
             raw_mask = _get_isnet_mask(prepared, isnet_session)
@@ -584,13 +706,13 @@ def _process_image_sync(
             del raw_mask
             raw_mask = None
         elif mode == "cloth":
-            raw_mask = _get_cloth_mask(prepared, cloth_session, cloth_class)
+            raw_mask = _get_cloth_mask(prepared, cloth_session)
             cleaned_mask = _clean_mask(raw_mask)
             del raw_mask
             raw_mask = None
         else:
             isnet_mask = _get_isnet_mask(prepared, isnet_session)
-            cloth_mask = _get_cloth_mask(prepared, cloth_session, cloth_class)
+            cloth_mask = _get_cloth_mask(prepared, cloth_session)
             raw_mask = np.minimum(isnet_mask, cloth_mask)
             del cloth_mask
             cloth_mask = None
@@ -694,21 +816,14 @@ async def remove_background(
         default=True,
         description="Crop transparent borders down to the visible object with ~16 px padding.",
     ),
-    mode: CutoutMode | None = Query(
-        default=None,
+    mode: CutoutMode = Query(
+        default="combined",
         description="Optional segmentation mode override: combined, isnet, or cloth.",
-    ),
-    category: str | None = Query(
-        default=None,
-        description=(
-            "Optional item category: tops, bottoms, dresses, ethnic, outerwear, "
-            "footwear, bags, accessories."
-        ),
     ),
     auth_user: AuthenticatedUser = Depends(_verify_supabase_user),
 ):
     request.state.user_id = auth_user.user_id
-    resolved_mode, normalized_category = _resolve_cutout_mode(mode, category)
+    resolved_mode: CutoutMode = mode
 
     daily_limit = _get_daily_cutout_limit()
     today_start_utc, resets_at_utc = _utc_day_bounds()
@@ -727,26 +842,7 @@ async def remove_background(
 
     if not file.filename:
         raise HTTPException(status_code=400, detail="Missing image filename.")
-
-    content_type = (file.content_type or "").split(";")[0].strip().lower()
-    if (
-        content_type
-        and content_type != "application/octet-stream"
-        and content_type not in ALLOWED_CONTENT_TYPES
-    ):
-        raise HTTPException(
-            status_code=400,
-            detail="Unsupported file type. Allowed types: JPEG, PNG, WebP.",
-        )
-
-    raw_bytes = await file.read(MAX_FILE_BYTES + 1)
-    if len(raw_bytes) == 0:
-        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
-    if len(raw_bytes) > MAX_FILE_BYTES:
-        raise HTTPException(
-            status_code=413,
-            detail="File is too large. Maximum allowed size is 10 MB.",
-        )
+    raw_bytes = await _read_validated_upload(file)
 
     isnet_session = getattr(request.app.state, "isnet_session", None)
     cloth_session = getattr(request.app.state, "cloth_session", None)
@@ -767,7 +863,6 @@ async def remove_background(
             cloth_session,
             trim,
             resolved_mode,
-            normalized_category,
         )
     except InvalidImageError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -792,3 +887,29 @@ async def remove_background(
             "X-Cutouts-Remaining": str(remaining),
         },
     )
+
+
+@app.post("/analyze-item")
+async def analyze_item(
+    request: Request,
+    file: UploadFile = File(...),
+    auth_user: AuthenticatedUser = Depends(_verify_supabase_user),
+):
+    request.state.user_id = auth_user.user_id
+    raw_bytes = await _read_validated_upload(file)
+
+    try:
+        result = await run_in_threadpool(_analyze_item_colors_sync, raw_bytes)
+    except InvalidImageError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception:
+        logger.exception("Unexpected error during item color analysis.")
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to analyze image colors.",
+        )
+    finally:
+        del raw_bytes
+        gc.collect()
+
+    return result

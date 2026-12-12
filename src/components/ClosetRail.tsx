@@ -32,6 +32,7 @@ import Animated, {
 import {
   CLOSET_RAIL_CATEGORIES,
   CLOSET_RAIL_IMAGES,
+  getClosetRailLabel,
   type ClosetRailCategory,
 } from "@/constants/closetRail";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -43,9 +44,9 @@ export const CLOSET_COLLAPSE_DELTA =
 
 const ITEM_STEP = 148;
 const ITEM_BOX_WIDTH = 166;
-const SLAT_COUNT = 22;
+const SLAT_COUNT = 30;
 const SLAT_SPACING = 62;
-const BRACKET_COUNT = 10;
+const BRACKET_COUNT = 14;
 const BRACKET_SPACING = 156;
 const MAX_PENDULUM_DEG = 14;
 const NEIGHBOR_STAGGER_MS = 40;
@@ -350,7 +351,7 @@ function ClosetRailItem({
         accessible
         accessibilityRole="tab"
         accessibilityState={{ selected: isSelected }}
-        accessibilityLabel={`${category} category`}
+        accessibilityLabel={`${getClosetRailLabel(category)} category`}
         style={[styles.itemSlot, slotStyle]}
       >
         {/* Hook gripping the brass rail */}
@@ -426,7 +427,7 @@ function ClosetRailItem({
             ]}
           />
           <Animated.Text style={[styles.labelText, labelTextStyle]} numberOfLines={1}>
-            {category}
+            {getClosetRailLabel(category)}
           </Animated.Text>
         </Animated.View>
       </Animated.View>

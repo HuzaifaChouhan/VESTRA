@@ -2,7 +2,13 @@ import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
-import { CATEGORY_ICONS } from "@/constants/itemOptions";
+import {
+  CATEGORY_ICONS,
+  ITEM_IMAGE_BG,
+  ITEM_IMAGE_BORDER,
+  formatItemKindLabel,
+  getItemDisplayColor,
+} from "@/constants/itemOptions";
 import type { WardrobeItem } from "@/constants/wardrobe";
 import { useTheme } from "@/theme/ThemeProvider";
 import { useWardrobe } from "@/wardrobe/WardrobeProvider";
@@ -30,18 +36,32 @@ export function ItemCard({ item, width, onPress }: ItemCardProps) {
     });
   }
 
+  const kindLabel = formatItemKindLabel(item);
+  const displayColor = getItemDisplayColor(item);
+
   return (
     <Pressable
       onPress={handlePress}
       accessibilityRole="button"
-      accessibilityLabel={`${item.name}, ${item.category}, ${item.colorName}`}
+      accessibilityLabel={`${item.name}, ${kindLabel}, ${item.colorName}`}
       style={({ pressed }) => [
         styles.card,
         { width, backgroundColor: colors.surface, borderColor: colors.border },
         pressed && styles.pressed,
       ]}
     >
-      <View style={[styles.tile, { backgroundColor: item.color }]}>
+      <View
+        style={[
+          styles.tile,
+          item.imageUri
+            ? {
+                backgroundColor: ITEM_IMAGE_BG,
+                borderBottomWidth: 1,
+                borderBottomColor: ITEM_IMAGE_BORDER,
+              }
+            : { backgroundColor: displayColor },
+        ]}
+      >
         {item.imageUri ? (
           <FadeInImage
             uri={item.imageUri}
@@ -93,9 +113,17 @@ export function ItemCard({ item, width, onPress }: ItemCardProps) {
         <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
           {item.name}
         </Text>
-        <Text style={[styles.meta, { color: colors.textMuted }]} numberOfLines={1}>
-          {item.category} · {item.colorName}
-        </Text>
+        <View style={styles.metaRow}>
+          <View
+            style={[
+              styles.colorDot,
+              { backgroundColor: displayColor, borderColor: colors.border },
+            ]}
+          />
+          <Text style={[styles.meta, { color: colors.textMuted }]} numberOfLines={1}>
+            {kindLabel} · {item.colorName}
+          </Text>
+        </View>
       </View>
     </Pressable>
   );
@@ -135,7 +163,9 @@ const styles = StyleSheet.create({
   heartPressed: {
     transform: [{ scale: 0.9 }],
   },
-  info: { padding: 12, gap: 2 },
+  info: { padding: 12, gap: 3 },
   name: { fontSize: 14, fontWeight: "700" },
-  meta: { fontSize: 12 },
+  metaRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  colorDot: { width: 8, height: 8, borderRadius: 4, borderWidth: 1 },
+  meta: { flex: 1, fontSize: 12 },
 });

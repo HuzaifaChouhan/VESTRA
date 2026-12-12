@@ -8,18 +8,6 @@ const MAX_INPUT_DIMENSION = 1280;
 const RESIZE_JPEG_QUALITY = 0.85;
 const REQUEST_TIMEOUT_MS = 60_000;
 
-const CATEGORY_MAP: Record<string, string> = {
-  tops: "tops",
-  bottoms: "bottoms",
-  outerwear: "outerwear",
-  shoes: "footwear",
-  footwear: "footwear",
-  dresses: "dresses",
-  ethnic: "ethnic",
-  bags: "bags",
-  accessories: "accessories",
-};
-
 const cutoutUriRegistry = new Set<string>();
 
 export class DailyLimitReachedError extends Error {
@@ -31,15 +19,23 @@ export class DailyLimitReachedError extends Error {
   }
 }
 
-export function mapAppCategoryToServiceCategory(
-  category?: string | null
-): string | undefined {
-  if (!category) return undefined;
-  return CATEGORY_MAP[category.trim().toLowerCase()];
-}
-
 export function isCutoutUri(uri: string): boolean {
   return cutoutUriRegistry.has(uri);
+}
+
+async function resizeImageToJpeg(imageUri: string): Promise<string> {
+  const context = ImageManipulator.manipulate(imageUri, {
+    maxWidth: MAX_INPUT_DIMENSION,
+    maxHeight: MAX_INPUT_DIMENSION,
+  });
+  const rendered = await context.renderAsync();
+  const resized = await rendered.saveAsync({
+    format: SaveFormat.JPEG,
+    compress: RESIZE_JPEG_QUALITY,
+  });
+  context.release();
+  rendered.release();
+  return resized.uri;
 }
 
 /**
@@ -48,21 +44,14 @@ export function isCutoutUri(uri: string): boolean {
  */
 export async function removeBackground(
   imageUri: string,
-  category?: string,
   signal?: AbortSignal
 ): Promise<string> {
-  const serviceCategory = mapAppCategoryToServiceCategory(category);
-  const path = serviceCategory
-    ? `/remove-background?category=${encodeURIComponent(serviceCategory)}`
-    : "/remove-background";
+  const path = "/remove-background";
   const rawBaseUrl = process.env.EXPO_PUBLIC_AI_SERVICE_URL?.trim();
   const baseUrl = rawBaseUrl ? rawBaseUrl.replace(/\/+$/, "") : "";
   const endpoint = baseUrl ? `${baseUrl}${path}` : path;
 
-  console.log("[aiService] removeBackground:", {
-    url: endpoint,
-    category: serviceCategory ?? null,
-  });
+  console.log("[aiService] removeBackground:", { url: endpoint });
 
   let httpStatus: number | undefined;
   let responseText = "";
@@ -89,25 +78,15 @@ export async function removeBackground(
       throw new Error(sessionError?.message || "No active session");
     }
 
-    const context = ImageManipulator.manipulate(imageUri, {
-      maxWidth: MAX_INPUT_DIMENSION,
-      maxHeight: MAX_INPUT_DIMENSION,
-    });
-    const rendered = await context.renderAsync();
-    const resized = await rendered.saveAsync({
-      format: SaveFormat.JPEG,
-      compress: RESIZE_JPEG_QUALITY,
-    });
-    context.release();
-    rendered.release();
+    const resizedUri = await resizeImageToJpeg(imageUri);
 
     const formData = new FormData();
     if (Platform.OS === "web") {
-      const fileRes = await fetch(resized.uri);
+      const fileRes = await fetch(resizedUri);
       const blob = await fileRes.blob();
       formData.append("file", blob, "photo.jpg");
     } else {
-      formData.append("file", new File(resized.uri), "photo.jpg");
+      formData.append("file", new File(resizedUri), "photo.jpg");
     }
 
     if (signal) {
@@ -181,6 +160,99 @@ export async function removeBackground(
     });
 
     throw failure;
+  } finally {
+    if (timeoutId !== null) {
+      clearTimeout(timeoutId);
+    }
+    signal?.removeEventListener("abort", handleExternalAbort);
+  }
+}
+
+export type AnalyzedItemColors = {
+  color: string;
+  colorHex: string | null;
+};
+
+/**
+ * Detect the dominant color name and hex from a cutout PNG or photo.
+ * Returns null silently on missing auth, network errors, timeouts, or non-2xx responses.
+ */
+export async function analyzeItem(
+  imageUri: string,
+  signal?: AbortSignal
+): Promise<AnalyzedItemColors | null> {
+  const rawBaseUrl = process.env.EXPO_PUBLIC_AI_SERVICE_URL?.trim();
+  if (!rawBaseUrl || rawBaseUrl.includes("your-local-ip")) {
+    return null;
+  }
+  const baseUrl = rawBaseUrl.replace(/\/+$/, "");
+  const endpoint = `${baseUrl}/analyze-item`;
+
+  const controller = new AbortController();
+  const handleExternalAbort = () => controller.abort();
+  let timeoutId: ReturnType<typeof setTimeout> | null = null;
+
+  try {
+    const {
+      data: { session },
+      error: sessionError,
+    } = await supabase.auth.getSession();
+    const accessToken = session?.access_token?.trim();
+    if (sessionError || !accessToken) {
+      return null;
+    }
+
+    const filename = isCutoutUri(imageUri) ? "cutout.png" : "photo.jpg";
+    const formData = new FormData();
+    if (Platform.OS === "web") {
+      const fileRes = await fetch(imageUri);
+      const blob = await fileRes.blob();
+      formData.append("file", blob, filename);
+    } else {
+      formData.append("file", new File(imageUri), filename);
+    }
+
+    if (signal) {
+      if (signal.aborted) {
+        return null;
+      }
+      signal.addEventListener("abort", handleExternalAbort);
+    }
+
+    timeoutId = setTimeout(() => controller.abort(), 30_000);
+
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: formData,
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      return null;
+    }
+
+    const payload = (await response.json()) as {
+      color?: unknown;
+      color_hex?: unknown;
+    };
+    if (typeof payload.color !== "string" || !payload.color.trim()) {
+      return null;
+    }
+
+    const colorHex =
+      typeof payload.color_hex === "string" && payload.color_hex.trim()
+        ? payload.color_hex.trim().toUpperCase()
+        : null;
+
+    return {
+      color: payload.color.trim(),
+      colorHex,
+    };
+  } catch {
+    return null;
   } finally {
     if (timeoutId !== null) {
       clearTimeout(timeoutId);

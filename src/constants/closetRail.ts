@@ -1,6 +1,10 @@
 import type { ImageSourcePropType } from "react-native";
 
-import { CATEGORIES, type Category } from "@/constants/wardrobe";
+import {
+  CATEGORIES,
+  formatCategoryLabel,
+  type Category,
+} from "@/constants/wardrobe";
 
 export type ClosetRailCategory = "All" | "Favorites" | Category;
 
@@ -12,7 +16,7 @@ export const CLOSET_RAIL_CATEGORIES: readonly ClosetRailCategory[] = [
 
 /**
  * Maps each Wardrobe rail category to its hanging garment image.
- * Replace any entry below with a category-specific asset whenever ready.
+ * Categories without a dedicated asset reuse the existing all.png hanger image.
  */
 export const CLOSET_RAIL_IMAGES: Record<
   ClosetRailCategory,
@@ -20,9 +24,17 @@ export const CLOSET_RAIL_IMAGES: Record<
 > = {
   All: require("@/assets/closet/all.png"),
   Favorites: require("@/assets/closet/favorites.png"),
-  Tops: require("@/assets/closet/tops.png"),
-  Bottoms: require("@/assets/closet/bottoms.png"),
-  Outerwear: require("@/assets/closet/outerwear.png"),
-  Shoes: require("@/assets/closet/footwear.png"),
-  Accessories: require("@/assets/closet/all.png"),
+  tops: require("@/assets/closet/tops.png"),
+  bottoms: require("@/assets/closet/bottoms.png"),
+  dresses: require("@/assets/closet/all.png"),
+  ethnic: require("@/assets/closet/all.png"),
+  outerwear: require("@/assets/closet/outerwear.png"),
+  footwear: require("@/assets/closet/footwear.png"),
+  bags: require("@/assets/closet/all.png"),
+  accessories: require("@/assets/closet/all.png"),
 };
+
+export function getClosetRailLabel(category: ClosetRailCategory): string {
+  if (category === "All" || category === "Favorites") return category;
+  return formatCategoryLabel(category);
+}

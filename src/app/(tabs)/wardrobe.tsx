@@ -27,7 +27,7 @@ import {
   useDelayedLoading,
 } from "@/components/Skeleton";
 import type { ClosetRailCategory } from "@/constants/closetRail";
-import { type WardrobeItem } from "@/constants/wardrobe";
+import { formatCategoryLabel, type WardrobeItem } from "@/constants/wardrobe";
 import { useTabBarSpace } from "@/theme/layout";
 import { useTheme } from "@/theme/ThemeProvider";
 import { useWardrobe } from "@/wardrobe/WardrobeProvider";
@@ -88,7 +88,10 @@ function WardrobeContent() {
     return items.filter(
       (item) =>
         item.name.toLowerCase().includes(q) ||
-        item.colorName.toLowerCase().includes(q)
+        item.colorName.toLowerCase().includes(q) ||
+        (item.type?.toLowerCase().includes(q) ?? false) ||
+        (item.brand?.toLowerCase().includes(q) ?? false) ||
+        formatCategoryLabel(item.category).toLowerCase().includes(q)
     );
   }, [items, query]);
 

@@ -2,7 +2,12 @@ import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
-import { CATEGORY_ICONS } from "@/constants/itemOptions";
+import {
+  CATEGORY_ICONS,
+  ITEM_IMAGE_BG,
+  ITEM_IMAGE_BORDER,
+  getItemDisplayColor,
+} from "@/constants/itemOptions";
 import type { Outfit, WardrobeItem } from "@/constants/wardrobe";
 import { useOutfits } from "@/outfits/OutfitsProvider";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -40,7 +45,18 @@ function PieceTile({
   iconSize: number;
 }) {
   return (
-    <View style={[styles.tile, { backgroundColor: item.color }]}>
+    <View
+      style={[
+        styles.tile,
+        item.imageUri
+          ? {
+              backgroundColor: ITEM_IMAGE_BG,
+              borderWidth: 1,
+              borderColor: ITEM_IMAGE_BORDER,
+            }
+          : { backgroundColor: getItemDisplayColor(item) },
+      ]}
+    >
       {item.imageUri ? (
         <FadeInImage
           uri={item.imageUri}

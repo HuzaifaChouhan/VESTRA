@@ -20,7 +20,14 @@ import {
   SkeletonCrossfade,
   useDelayedLoading,
 } from "@/components/Skeleton";
-import { CATEGORY_ICONS } from "@/constants/itemOptions";
+import {
+  CATEGORY_ICONS,
+  ITEM_IMAGE_BG,
+  ITEM_IMAGE_BORDER,
+  formatOptionLabel,
+  getItemDisplayColor,
+} from "@/constants/itemOptions";
+import { formatCategoryLabel } from "@/constants/wardrobe";
 import { useTheme } from "@/theme/ThemeProvider";
 import { useWardrobe } from "@/wardrobe/WardrobeProvider";
 
@@ -148,6 +155,7 @@ export default function ItemDetailScreen() {
           submitLabel="Save changes"
           onSubmit={handleSave}
           onCancel={() => setIsEditing(false)}
+          enableBackgroundRemoval
         />
       </>
     );
@@ -194,7 +202,11 @@ export default function ItemDetailScreen() {
                 styles.hero,
                 {
                   height: heroHeight,
-                  backgroundColor: item.color,
+                  backgroundColor: item.imageUri
+                    ? ITEM_IMAGE_BG
+                    : getItemDisplayColor(item),
+                  borderBottomWidth: item.imageUri ? 1 : 0,
+                  borderBottomColor: ITEM_IMAGE_BORDER,
                   transform: [{ scale: heroScale }],
                 },
               ]}
@@ -257,78 +269,218 @@ export default function ItemDetailScreen() {
         >
           <View style={[styles.handle, { backgroundColor: colors.border }]} />
 
-          <Text style={[styles.eyebrow, { color: colors.textMuted }]}>
-            {item.category.toUpperCase()}
-          </Text>
-          <Text style={[styles.name, { color: colors.text }]}>{item.name}</Text>
+          {(() => {
+            const categoryLabel = formatCategoryLabel(item.category);
+            const typeLabel = item.type?.trim()
+              ? formatOptionLabel(item.type)
+              : null;
+            const displayColor = getItemDisplayColor(item);
 
-          {/* Color showcase */}
-          <View style={styles.colorSection}>
-            <View style={styles.colorHeader}>
-              <Text style={[styles.colorLabel, { color: colors.textMuted }]}>
-                Color
-              </Text>
-              <Text style={[styles.colorValue, { color: colors.text }]}>
-                {item.colorName}
-              </Text>
-            </View>
-            <View
-              style={[
-                styles.swatchRing,
-                { borderColor: colors.text },
-              ]}
-            >
-              <View
-                style={[
-                  styles.swatchFill,
-                  { backgroundColor: item.color, borderColor: colors.border },
-                ]}
-              />
-            </View>
-          </View>
-
-          {/* Details card */}
-          <View
-            style={[
-              styles.detailsCard,
-              { backgroundColor: colors.background, borderColor: colors.border },
-            ]}
-          >
-            <View style={styles.detailRow}>
-              <View style={styles.detailLeft}>
-                <Ionicons
-                  name={CATEGORY_ICONS[item.category]}
-                  size={20}
-                  color={colors.textMuted}
-                />
-                <Text style={[styles.detailLabel, { color: colors.textMuted }]}>
-                  Category
+            return (
+              <>
+                <Text style={[styles.eyebrow, { color: colors.textMuted }]}>
+                  {typeLabel
+                    ? `${categoryLabel.toUpperCase()} · ${typeLabel.toUpperCase()}`
+                    : categoryLabel.toUpperCase()}
                 </Text>
-              </View>
-              <Text style={[styles.detailValue, { color: colors.text }]}>
-                {item.category}
-              </Text>
-            </View>
+                <Text style={[styles.name, { color: colors.text }]}>{item.name}</Text>
 
-            <View style={[styles.divider, { backgroundColor: colors.border }]} />
+                {/* Color showcase */}
+                <View style={styles.colorSection}>
+                  <View style={styles.colorHeader}>
+                    <Text style={[styles.colorLabel, { color: colors.textMuted }]}>
+                      Color
+                    </Text>
+                    <Text style={[styles.colorValue, { color: colors.text }]}>
+                      {item.colorName}
+                    </Text>
+                  </View>
+                  <View
+                    style={[
+                      styles.swatchRing,
+                      { borderColor: colors.text },
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.swatchFill,
+                        { backgroundColor: displayColor, borderColor: colors.border },
+                      ]}
+                    />
+                  </View>
+                </View>
 
-            <View style={styles.detailRow}>
-              <View style={styles.detailLeft}>
+                {/* Details card */}
                 <View
                   style={[
-                    styles.colorDot,
-                    { backgroundColor: item.color, borderColor: colors.border },
+                    styles.detailsCard,
+                    { backgroundColor: colors.background, borderColor: colors.border },
                   ]}
-                />
-                <Text style={[styles.detailLabel, { color: colors.textMuted }]}>
-                  Color
-                </Text>
-              </View>
-              <Text style={[styles.detailValue, { color: colors.text }]}>
-                {item.colorName}
-              </Text>
-            </View>
-          </View>
+                >
+                  <View style={styles.detailRow}>
+                    <View style={styles.detailLeft}>
+                      <Ionicons
+                        name={CATEGORY_ICONS[item.category]}
+                        size={20}
+                        color={colors.textMuted}
+                      />
+                      <Text style={[styles.detailLabel, { color: colors.textMuted }]}>
+                        Category
+                      </Text>
+                    </View>
+                    <Text style={[styles.detailValue, { color: colors.text }]}>
+                      {categoryLabel}
+                    </Text>
+                  </View>
+
+                  {typeLabel && (
+                    <>
+                      <View style={[styles.divider, { backgroundColor: colors.border }]} />
+                      <View style={styles.detailRow}>
+                        <View style={styles.detailLeft}>
+                          <Ionicons
+                            name="pricetag-outline"
+                            size={19}
+                            color={colors.textMuted}
+                          />
+                          <Text style={[styles.detailLabel, { color: colors.textMuted }]}>
+                            Type
+                          </Text>
+                        </View>
+                        <Text style={[styles.detailValue, { color: colors.text }]}>
+                          {typeLabel}
+                        </Text>
+                      </View>
+                    </>
+                  )}
+
+                  <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+                  <View style={styles.detailRow}>
+                    <View style={styles.detailLeft}>
+                      <View
+                        style={[
+                          styles.colorDot,
+                          { backgroundColor: displayColor, borderColor: colors.border },
+                        ]}
+                      />
+                      <Text style={[styles.detailLabel, { color: colors.textMuted }]}>
+                        Color
+                      </Text>
+                    </View>
+                    <Text style={[styles.detailValue, { color: colors.text }]}>
+                      {item.colorName}
+                    </Text>
+                  </View>
+
+                  {item.style?.trim() && (
+                    <>
+                      <View style={[styles.divider, { backgroundColor: colors.border }]} />
+                      <View style={styles.detailRow}>
+                        <View style={styles.detailLeft}>
+                          <Ionicons
+                            name="sparkles-outline"
+                            size={19}
+                            color={colors.textMuted}
+                          />
+                          <Text style={[styles.detailLabel, { color: colors.textMuted }]}>
+                            Style
+                          </Text>
+                        </View>
+                        <Text style={[styles.detailValue, { color: colors.text }]}>
+                          {formatOptionLabel(item.style)}
+                        </Text>
+                      </View>
+                    </>
+                  )}
+
+                  {item.season?.trim() && (
+                    <>
+                      <View style={[styles.divider, { backgroundColor: colors.border }]} />
+                      <View style={styles.detailRow}>
+                        <View style={styles.detailLeft}>
+                          <Ionicons
+                            name="sunny-outline"
+                            size={19}
+                            color={colors.textMuted}
+                          />
+                          <Text style={[styles.detailLabel, { color: colors.textMuted }]}>
+                            Season
+                          </Text>
+                        </View>
+                        <Text style={[styles.detailValue, { color: colors.text }]}>
+                          {formatOptionLabel(item.season)}
+                        </Text>
+                      </View>
+                    </>
+                  )}
+
+                  {item.brand?.trim() && (
+                    <>
+                      <View style={[styles.divider, { backgroundColor: colors.border }]} />
+                      <View style={styles.detailRow}>
+                        <View style={styles.detailLeft}>
+                          <Ionicons
+                            name="ribbon-outline"
+                            size={19}
+                            color={colors.textMuted}
+                          />
+                          <Text style={[styles.detailLabel, { color: colors.textMuted }]}>
+                            Brand
+                          </Text>
+                        </View>
+                        <Text style={[styles.detailValue, { color: colors.text }]}>
+                          {item.brand}
+                        </Text>
+                      </View>
+                    </>
+                  )}
+
+                  {item.size?.trim() && (
+                    <>
+                      <View style={[styles.divider, { backgroundColor: colors.border }]} />
+                      <View style={styles.detailRow}>
+                        <View style={styles.detailLeft}>
+                          <Ionicons
+                            name="resize-outline"
+                            size={19}
+                            color={colors.textMuted}
+                          />
+                          <Text style={[styles.detailLabel, { color: colors.textMuted }]}>
+                            Size
+                          </Text>
+                        </View>
+                        <Text style={[styles.detailValue, { color: colors.text }]}>
+                          {item.size}
+                        </Text>
+                      </View>
+                    </>
+                  )}
+
+                  {item.notes?.trim() && (
+                    <>
+                      <View style={[styles.divider, { backgroundColor: colors.border }]} />
+                      <View style={styles.notesBlock}>
+                        <View style={styles.detailLeft}>
+                          <Ionicons
+                            name="document-text-outline"
+                            size={19}
+                            color={colors.textMuted}
+                          />
+                          <Text style={[styles.detailLabel, { color: colors.textMuted }]}>
+                            Notes
+                          </Text>
+                        </View>
+                        <Text style={[styles.notesValue, { color: colors.text }]}>
+                          {item.notes}
+                        </Text>
+                      </View>
+                    </>
+                  )}
+                </View>
+              </>
+            );
+          })()}
         </View>
       </Animated.ScrollView>
 
@@ -584,6 +736,15 @@ const styles = StyleSheet.create({
     height: 20,
     borderRadius: 10,
     borderWidth: 1,
+  },
+  notesBlock: {
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    gap: 8,
+  },
+  notesValue: {
+    fontSize: 14,
+    lineHeight: 20,
   },
   divider: {
     height: 1,

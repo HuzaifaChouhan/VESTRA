@@ -19,7 +19,13 @@ import {
   SkeletonCrossfade,
   useDelayedLoading,
 } from "@/components/Skeleton";
-import { CATEGORY_ICONS } from "@/constants/itemOptions";
+import {
+  CATEGORY_ICONS,
+  ITEM_IMAGE_BG,
+  ITEM_IMAGE_BORDER,
+  formatItemKindLabel,
+  getItemDisplayColor,
+} from "@/constants/itemOptions";
 import { useOutfits } from "@/outfits/OutfitsProvider";
 import { useTheme } from "@/theme/ThemeProvider";
 import { useWardrobe } from "@/wardrobe/WardrobeProvider";
@@ -193,7 +199,16 @@ export default function OutfitDetailScreen() {
             {pieces.map((item) => (
               <View
                 key={item.id}
-                style={[styles.heroTile, { backgroundColor: item.color }]}
+                style={[
+                  styles.heroTile,
+                  item.imageUri
+                    ? {
+                        backgroundColor: ITEM_IMAGE_BG,
+                        borderWidth: 1,
+                        borderColor: ITEM_IMAGE_BORDER,
+                      }
+                    : { backgroundColor: getItemDisplayColor(item) },
+                ]}
               >
                 {item.imageUri ? (
                   <FadeInImage
@@ -296,7 +311,15 @@ export default function OutfitDetailScreen() {
               <View
                 style={[
                   styles.pieceThumb,
-                  { backgroundColor: item.color, borderColor: colors.border },
+                  item.imageUri
+                    ? {
+                        backgroundColor: ITEM_IMAGE_BG,
+                        borderColor: ITEM_IMAGE_BORDER,
+                      }
+                    : {
+                        backgroundColor: getItemDisplayColor(item),
+                        borderColor: colors.border,
+                      },
                 ]}
               >
                 {item.imageUri ? (
@@ -326,7 +349,7 @@ export default function OutfitDetailScreen() {
                   {item.name}
                 </Text>
                 <Text style={[styles.pieceMeta, { color: colors.textMuted }]} numberOfLines={1}>
-                  {item.category} · {item.colorName}
+                  {formatItemKindLabel(item)} · {item.colorName}
                 </Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />

@@ -13,10 +13,17 @@ import {
   useWindowDimensions,
 } from "react-native";
 
-import { CATEGORY_ICONS } from "@/constants/itemOptions";
+import {
+  CATEGORY_ICONS,
+  ITEM_IMAGE_BG,
+  ITEM_IMAGE_BORDER,
+  formatItemKindLabel,
+  getItemDisplayColor,
+} from "@/constants/itemOptions";
 import {
   CATEGORIES,
   OUTFIT_OCCASIONS,
+  formatCategoryLabel,
   type Category,
   type Outfit,
 } from "@/constants/wardrobe";
@@ -225,7 +232,10 @@ export function OutfitForm({
               <View
                 style={[
                   styles.selectedDot,
-                  { backgroundColor: item.color, borderColor: colors.border },
+                  {
+                    backgroundColor: getItemDisplayColor(item),
+                    borderColor: colors.border,
+                  },
                 ]}
               />
               <Text
@@ -267,7 +277,7 @@ export function OutfitForm({
                     { color: active ? colors.onPrimary : colors.text },
                   ]}
                 >
-                  {cat}
+                  {cat === "All" ? "All" : formatCategoryLabel(cat)}
                 </Text>
               </Pressable>
             );
@@ -313,7 +323,7 @@ export function OutfitForm({
                 onPress={() => toggleItem(item.id)}
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: selected }}
-                accessibilityLabel={`${item.name}, ${item.category}`}
+                accessibilityLabel={`${item.name}, ${formatItemKindLabel(item)}`}
                 style={({ pressed }) => [
                   styles.pieceCard,
                   {
@@ -325,7 +335,18 @@ export function OutfitForm({
                   pressed && styles.pressed,
                 ]}
               >
-                <View style={[styles.pieceTile, { backgroundColor: item.color }]}>
+                <View
+                  style={[
+                    styles.pieceTile,
+                    item.imageUri
+                      ? {
+                          backgroundColor: ITEM_IMAGE_BG,
+                          borderBottomWidth: 1,
+                          borderBottomColor: ITEM_IMAGE_BORDER,
+                        }
+                      : { backgroundColor: getItemDisplayColor(item) },
+                  ]}
+                >
                   {item.imageUri ? (
                     <Image
                       source={{ uri: item.imageUri }}
@@ -370,7 +391,7 @@ export function OutfitForm({
                     style={[styles.pieceMeta, { color: colors.textMuted }]}
                     numberOfLines={1}
                   >
-                    {item.category} · {item.colorName}
+                    {formatItemKindLabel(item)} · {item.colorName}
                   </Text>
                 </View>
               </Pressable>

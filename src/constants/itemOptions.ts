@@ -110,11 +110,39 @@ export const ITEM_STYLES = [
   "sports",
 ] as const;
 
-export const ITEM_SEASONS = ["summer", "winter", "all-season"] as const;
+export const ITEM_SEASONS = ["summer", "winter", "rainy", "all-season"] as const;
+
+export function normalizeOptionArray(value: unknown): string[] {
+  const rawList = Array.isArray(value)
+    ? value
+    : typeof value === "string"
+      ? [value]
+      : [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const entry of rawList) {
+    if (typeof entry !== "string") continue;
+    const cleaned = entry.trim().toLowerCase();
+    if (!cleaned || seen.has(cleaned)) continue;
+    seen.add(cleaned);
+    result.push(cleaned);
+  }
+  return result;
+}
+
+export function normalizeSeasonArray(value: unknown): string[] {
+  const normalized = normalizeOptionArray(value).map((s) =>
+    s === "all season" ? "all-season" : s
+  );
+  return Array.from(new Set(normalized));
+}
 
 export function formatOptionLabel(value: string): string {
   const trimmed = value.trim();
   if (!trimmed) return "";
+  if (trimmed.toLowerCase() === "all-season" || trimmed.toLowerCase() === "all season") {
+    return "All season";
+  }
   return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
 }
 

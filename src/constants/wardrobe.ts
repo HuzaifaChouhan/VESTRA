@@ -68,8 +68,8 @@ export type WardrobeItem = {
   color: string; // nearest swatch hex (or placeholder tile color)
   colorName: string; // nearest color name used for search & filters
   colorHex?: string | null; // exact hex from custom picker or color detection
-  style?: string | null;
-  season?: string | null;
+  style: string[];
+  season: string[];
   brand?: string | null;
   size?: string | null;
   notes?: string | null;

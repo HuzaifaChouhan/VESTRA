@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
+import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import {
@@ -24,6 +25,8 @@ export function ItemCard({ item, width, onPress }: ItemCardProps) {
   const { colors } = useTheme();
   const { toggleFavorite } = useWardrobe();
   const isFavorite = Boolean(item.isFavorite);
+  const [imageLoaded, setImageLoaded] = useState(false);
+  const showLoadedSurface = Boolean(item.imageUri && imageLoaded);
 
   function handlePress() {
     if (onPress) {
@@ -53,25 +56,27 @@ export function ItemCard({ item, width, onPress }: ItemCardProps) {
       <View
         style={[
           styles.tile,
-          item.imageUri
+          showLoadedSurface
             ? {
                 backgroundColor: ITEM_IMAGE_BG,
                 borderBottomWidth: 1,
                 borderBottomColor: ITEM_IMAGE_BORDER,
               }
-            : { backgroundColor: displayColor },
+            : { backgroundColor: colors.surfaceAlt },
         ]}
       >
         {item.imageUri ? (
           <FadeInImage
             uri={item.imageUri}
-            resizeMode="cover"
+            resizeMode="contain"
+            containerStyle={styles.tileImagePad}
+            onLoadStateChange={setImageLoaded}
             fallback={
               <View style={styles.fallbackCenter}>
                 <Ionicons
                   name={CATEGORY_ICONS[item.category]}
                   size={40}
-                  color="rgba(0,0,0,0.35)"
+                  color={colors.textMuted}
                 />
               </View>
             }
@@ -80,7 +85,7 @@ export function ItemCard({ item, width, onPress }: ItemCardProps) {
           <Ionicons
             name={CATEGORY_ICONS[item.category]}
             size={40}
-            color="rgba(0,0,0,0.35)"
+            color={colors.textMuted}
           />
         )}
 
@@ -143,6 +148,9 @@ const styles = StyleSheet.create({
     height: 140,
     alignItems: "center",
     justifyContent: "center",
+  },
+  tileImagePad: {
+    padding: 8,
   },
   fallbackCenter: {
     flex: 1,

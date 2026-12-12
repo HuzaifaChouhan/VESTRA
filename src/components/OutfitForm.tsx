@@ -350,8 +350,8 @@ export function OutfitForm({
                   {item.imageUri ? (
                     <Image
                       source={{ uri: item.imageUri }}
-                      style={StyleSheet.absoluteFill}
-                      resizeMode="cover"
+                      style={styles.pieceTileImage}
+                      resizeMode="contain"
                     />
                   ) : (
                     <Ionicons
@@ -495,6 +495,10 @@ const styles = StyleSheet.create({
     height: 104,
     alignItems: "center",
     justifyContent: "center",
+  },
+  pieceTileImage: {
+    width: "86%",
+    height: "86%",
   },
   checkBadge: {
     position: "absolute",

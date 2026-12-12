@@ -1,12 +1,12 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
+import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import {
   CATEGORY_ICONS,
   ITEM_IMAGE_BG,
   ITEM_IMAGE_BORDER,
-  getItemDisplayColor,
 } from "@/constants/itemOptions";
 import type { Outfit, WardrobeItem } from "@/constants/wardrobe";
 import { useOutfits } from "@/outfits/OutfitsProvider";
@@ -44,29 +44,35 @@ function PieceTile({
   item: WardrobeItem;
   iconSize: number;
 }) {
+  const { colors } = useTheme();
+  const [imageLoaded, setImageLoaded] = useState(false);
+  const showLoadedSurface = Boolean(item.imageUri && imageLoaded);
+
   return (
     <View
       style={[
         styles.tile,
-        item.imageUri
+        showLoadedSurface
           ? {
               backgroundColor: ITEM_IMAGE_BG,
               borderWidth: 1,
               borderColor: ITEM_IMAGE_BORDER,
             }
-          : { backgroundColor: getItemDisplayColor(item) },
+          : { backgroundColor: colors.surfaceAlt },
       ]}
     >
       {item.imageUri ? (
         <FadeInImage
           uri={item.imageUri}
-          resizeMode="cover"
+          resizeMode="contain"
+          containerStyle={styles.tileImagePad}
+          onLoadStateChange={setImageLoaded}
           fallback={
             <View style={styles.fallbackCenter}>
               <Ionicons
                 name={CATEGORY_ICONS[item.category]}
                 size={iconSize}
-                color="rgba(0,0,0,0.32)"
+                color={colors.textMuted}
               />
             </View>
           }
@@ -75,7 +81,7 @@ function PieceTile({
         <Ionicons
           name={CATEGORY_ICONS[item.category]}
           size={iconSize}
-          color="rgba(0,0,0,0.32)"
+          color={colors.textMuted}
         />
       )}
     </View>
@@ -326,6 +332,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",
+  },
+  tileImagePad: {
+    padding: 3,
   },
   fallbackCenter: {
     flex: 1,

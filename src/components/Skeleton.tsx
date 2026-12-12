@@ -315,6 +315,7 @@ type FadeInImageProps = {
   resizeMode?: ImageResizeMode;
   borderRadius?: number;
   fallback?: ReactNode;
+  onLoadStateChange?: (loaded: boolean) => void;
 };
 
 /**
@@ -327,6 +328,7 @@ export function FadeInImage({
   resizeMode = "cover",
   borderRadius = 0,
   fallback,
+  onLoadStateChange,
 }: FadeInImageProps) {
   const reduceMotion = useReducedMotion();
   const [status, setStatus] = useState<"loading" | "loaded" | "error">(
@@ -339,10 +341,12 @@ export function FadeInImage({
     setStatus("loading");
     setShowOverlaySkeleton(true);
     imageOpacity.setValue(0);
-  }, [uri, imageOpacity]);
+    onLoadStateChange?.(false);
+  }, [uri, imageOpacity, onLoadStateChange]);
 
   const handleLoad = () => {
     setStatus("loaded");
+    onLoadStateChange?.(true);
     if (reduceMotion) {
       imageOpacity.setValue(1);
       setShowOverlaySkeleton(false);
@@ -364,6 +368,7 @@ export function FadeInImage({
   const handleError = () => {
     setStatus("error");
     setShowOverlaySkeleton(false);
+    onLoadStateChange?.(false);
   };
 
   return (
@@ -376,7 +381,7 @@ export function FadeInImage({
           resizeMode={resizeMode}
           onLoad={handleLoad}
           onError={handleError}
-          style={[StyleSheet.absoluteFill, style, { opacity: imageOpacity }]}
+          style={[{ width: "100%", height: "100%" }, style, { opacity: imageOpacity }]}
         />
       )}
       {showOverlaySkeleton && status !== "error" ? (

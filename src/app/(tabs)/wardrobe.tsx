@@ -91,6 +91,8 @@ function WardrobeContent() {
         item.colorName.toLowerCase().includes(q) ||
         (item.type?.toLowerCase().includes(q) ?? false) ||
         (item.brand?.toLowerCase().includes(q) ?? false) ||
+        item.style.some((s) => s.toLowerCase().includes(q)) ||
+        item.season.some((s) => s.toLowerCase().includes(q)) ||
         formatCategoryLabel(item.category).toLowerCase().includes(q)
     );
   }, [items, query]);

@@ -213,7 +213,8 @@ export default function OutfitDetailScreen() {
                 {item.imageUri ? (
                   <FadeInImage
                     uri={item.imageUri}
-                    resizeMode="cover"
+                    resizeMode="contain"
+                    containerStyle={styles.heroTilePad}
                     fallback={
                       <View style={styles.fallbackCenter}>
                         <Ionicons
@@ -325,7 +326,8 @@ export default function OutfitDetailScreen() {
                 {item.imageUri ? (
                   <FadeInImage
                     uri={item.imageUri}
-                    resizeMode="cover"
+                    resizeMode="contain"
+                    containerStyle={styles.pieceThumbPad}
                     fallback={
                       <View style={styles.fallbackCenter}>
                         <Ionicons
@@ -503,6 +505,12 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
+  },
+  heroTilePad: {
+    padding: 6,
+  },
+  pieceThumbPad: {
+    padding: 4,
   },
   pieceInfo: {
     flex: 1,

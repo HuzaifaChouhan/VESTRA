@@ -10,6 +10,10 @@ import { Alert } from "react-native";
 
 import { useAuth } from "@/auth/AuthProvider";
 import {
+  normalizeOptionArray,
+  normalizeSeasonArray,
+} from "@/constants/itemOptions";
+import {
   normalizeCategory,
   type WardrobeItem,
 } from "@/constants/wardrobe";
@@ -32,8 +36,8 @@ type ItemRow = {
   color: string;
   color_name: string;
   color_hex: string | null;
-  style: string | null;
-  season: string | null;
+  style: string[] | string | null;
+  season: string[] | string | null;
   brand: string | null;
   size: string | null;
   notes: string | null;
@@ -66,8 +70,8 @@ function mapRowToItem(row: ItemRow, signedUrl?: string): WardrobeItem {
     color: row.color,
     colorName: row.color_name,
     colorHex: row.color_hex,
-    style: row.style,
-    season: row.season,
+    style: normalizeOptionArray(row.style),
+    season: normalizeSeasonArray(row.season),
     brand: row.brand,
     size: row.size,
     notes: row.notes,
@@ -150,8 +154,8 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
         color: item.color,
         color_name: item.colorName,
         color_hex: item.colorHex ?? null,
-        style: item.style ?? null,
-        season: item.season ?? null,
+        style: normalizeOptionArray(item.style),
+        season: normalizeSeasonArray(item.season),
         brand: item.brand ?? null,
         size: item.size ?? null,
         notes: item.notes ?? null,
@@ -226,8 +230,8 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
     if ("colorHex" in updates) {
       dbUpdates.color_hex = updates.colorHex ?? null;
     }
-    if ("style" in updates) dbUpdates.style = updates.style ?? null;
-    if ("season" in updates) dbUpdates.season = updates.season ?? null;
+    if ("style" in updates) dbUpdates.style = normalizeOptionArray(updates.style);
+    if ("season" in updates) dbUpdates.season = normalizeSeasonArray(updates.season);
     if ("brand" in updates) dbUpdates.brand = updates.brand ?? null;
     if ("size" in updates) dbUpdates.size = updates.size ?? null;
     if ("notes" in updates) dbUpdates.notes = updates.notes ?? null;

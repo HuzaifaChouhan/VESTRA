@@ -51,6 +51,7 @@ export default function ItemDetailScreen() {
 
   const [isEditing, setIsEditing] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [heroImageLoaded, setHeroImageLoaded] = useState(false);
   const scrollY = useRef(new Animated.Value(0)).current;
 
   const item = items.find((entry) => entry.id === id);
@@ -202,10 +203,11 @@ export default function ItemDetailScreen() {
                 styles.hero,
                 {
                   height: heroHeight,
-                  backgroundColor: item.imageUri
-                    ? ITEM_IMAGE_BG
-                    : getItemDisplayColor(item),
-                  borderBottomWidth: item.imageUri ? 1 : 0,
+                  backgroundColor:
+                    item.imageUri && heroImageLoaded
+                      ? ITEM_IMAGE_BG
+                      : colors.surfaceAlt,
+                  borderBottomWidth: item.imageUri && heroImageLoaded ? 1 : 0,
                   borderBottomColor: ITEM_IMAGE_BORDER,
                   transform: [{ scale: heroScale }],
                 },
@@ -214,13 +216,19 @@ export default function ItemDetailScreen() {
               {item.imageUri ? (
                 <FadeInImage
                   uri={item.imageUri}
-                  resizeMode="cover"
+                  resizeMode="contain"
+                  onLoadStateChange={setHeroImageLoaded}
+                  containerStyle={{
+                    paddingHorizontal: 20,
+                    paddingTop: floatingTop + 48,
+                    paddingBottom: SHEET_OVERLAP + 12,
+                  }}
                   fallback={
                     <View style={styles.heroFallbackCenter}>
                       <Ionicons
                         name={CATEGORY_ICONS[item.category]}
                         size={84}
-                        color="rgba(0,0,0,0.32)"
+                        color={colors.textMuted}
                       />
                     </View>
                   }
@@ -229,7 +237,7 @@ export default function ItemDetailScreen() {
                 <Ionicons
                   name={CATEGORY_ICONS[item.category]}
                   size={84}
-                  color="rgba(0,0,0,0.32)"
+                  color={colors.textMuted}
                 />
               )}
               <Animated.View
@@ -373,7 +381,7 @@ export default function ItemDetailScreen() {
                     </Text>
                   </View>
 
-                  {item.style?.trim() && (
+                  {item.style.length > 0 && (
                     <>
                       <View style={[styles.divider, { backgroundColor: colors.border }]} />
                       <View style={styles.detailRow}>
@@ -388,13 +396,13 @@ export default function ItemDetailScreen() {
                           </Text>
                         </View>
                         <Text style={[styles.detailValue, { color: colors.text }]}>
-                          {formatOptionLabel(item.style)}
+                          {item.style.map(formatOptionLabel).join(", ")}
                         </Text>
                       </View>
                     </>
                   )}
 
-                  {item.season?.trim() && (
+                  {item.season.length > 0 && (
                     <>
                       <View style={[styles.divider, { backgroundColor: colors.border }]} />
                       <View style={styles.detailRow}>
@@ -409,7 +417,7 @@ export default function ItemDetailScreen() {
                           </Text>
                         </View>
                         <Text style={[styles.detailValue, { color: colors.text }]}>
-                          {formatOptionLabel(item.season)}
+                          {item.season.map(formatOptionLabel).join(", ")}
                         </Text>
                       </View>
                     </>
@@ -715,6 +723,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: 12,
     paddingHorizontal: 16,
     paddingVertical: 14,
   },
@@ -730,6 +739,8 @@ const styles = StyleSheet.create({
   detailValue: {
     fontSize: 15,
     fontWeight: "700",
+    flexShrink: 1,
+    textAlign: "right",
   },
   colorDot: {
     width: 20,

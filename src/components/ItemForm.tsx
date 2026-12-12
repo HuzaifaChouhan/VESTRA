@@ -35,6 +35,8 @@ import {
   findNearestColorSwatch,
   formatOptionLabel,
   normalizeHexColor,
+  normalizeOptionArray,
+  normalizeSeasonArray,
   resolveSwatch,
   type ColorSwatch,
 } from "@/constants/itemOptions";
@@ -64,6 +66,21 @@ type ItemFormProps = {
 
 const OVERLAY_FADE_MS = 250;
 const SKIP_REVEAL_DELAY_MS = 20_000;
+const ALL_SEASON_KEY = "all-season";
+const INDIVIDUAL_SEASONS = ITEM_SEASONS.filter(
+  (option) => option !== ALL_SEASON_KEY
+);
+
+function getInitialSeasons(rawSeason: unknown): string[] {
+  const normalized = normalizeSeasonArray(rawSeason);
+  if (
+    normalized.includes(ALL_SEASON_KEY) ||
+    INDIVIDUAL_SEASONS.every((s) => normalized.includes(s))
+  ) {
+    return [ALL_SEASON_KEY];
+  }
+  return normalized;
+}
 
 function getInitialSwatch(initialItem?: WardrobeItem): ColorSwatch {
   if (!initialItem) return SWATCHES[0];
@@ -112,11 +129,11 @@ export function ItemForm({
       normalizeHexColor(initialItem?.colorHex) ??
       getInitialSwatch(initialItem).hex
   );
-  const [style, setStyle] = useState<string | null>(
-    () => initialItem?.style?.trim() || null
+  const [style, setStyle] = useState<string[]>(() =>
+    normalizeOptionArray(initialItem?.style)
   );
-  const [season, setSeason] = useState<string | null>(
-    () => initialItem?.season?.trim() || null
+  const [season, setSeason] = useState<string[]>(() =>
+    getInitialSeasons(initialItem?.season)
   );
   const [moreOpen, setMoreOpen] = useState(false);
   const [brand, setBrand] = useState(initialItem?.brand ?? "");
@@ -390,6 +407,24 @@ export function ItemForm({
 
   function handleSelectType(option: string) {
     setType((current) => (current === option ? null : option));
+  }
+
+  function handleToggleSeason(option: string) {
+    setSeason((current) => {
+      if (option === ALL_SEASON_KEY) {
+        return current.includes(ALL_SEASON_KEY) ? [] : [ALL_SEASON_KEY];
+      }
+      if (current.includes(ALL_SEASON_KEY)) {
+        return [option];
+      }
+      const next = current.includes(option)
+        ? current.filter((entry) => entry !== option)
+        : [...current, option];
+      if (INDIVIDUAL_SEASONS.every((s) => next.includes(s))) {
+        return [ALL_SEASON_KEY];
+      }
+      return next;
+    });
   }
 
   async function pickFromGallery() {
@@ -694,11 +729,19 @@ export function ItemForm({
         <Text style={[styles.label, { color: colors.textMuted }]}>STYLE</Text>
         <View style={styles.wrap}>
           {ITEM_STYLES.map((option) => {
-            const active = option === style;
+            const active = style.includes(option);
             return (
               <Pressable
                 key={option}
-                onPress={() => setStyle(active ? null : option)}
+                onPress={() =>
+                  setStyle((current) =>
+                    current.includes(option)
+                      ? current.filter((entry) => entry !== option)
+                      : [...current, option]
+                  )
+                }
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
                 style={[
                   styles.chip,
                   {
@@ -719,11 +762,13 @@ export function ItemForm({
         <Text style={[styles.label, { color: colors.textMuted }]}>SEASON</Text>
         <View style={styles.wrap}>
           {ITEM_SEASONS.map((option) => {
-            const active = option === season;
+            const active = season.includes(option);
             return (
               <Pressable
                 key={option}
-                onPress={() => setSeason(active ? null : option)}
+                onPress={() => handleToggleSeason(option)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
                 style={[
                   styles.chip,
                   {

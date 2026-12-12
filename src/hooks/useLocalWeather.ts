@@ -10,6 +10,9 @@ const REQUEST_TIMEOUT_MS = 5000;
 export type WeatherDisplay = {
   text: string;
   icon: keyof typeof Ionicons.glyphMap;
+  tempC: number;
+  conditionLabel: string;
+  isRainy: boolean;
 };
 
 type CachedWeather = WeatherDisplay & {
@@ -106,10 +109,19 @@ async function readValidCache(): Promise<WeatherDisplay | null> {
     if (
       typeof parsed.text === "string" &&
       typeof parsed.icon === "string" &&
+      typeof parsed.tempC === "number" &&
+      typeof parsed.conditionLabel === "string" &&
+      typeof parsed.isRainy === "boolean" &&
       typeof parsed.fetchedAt === "number" &&
       Date.now() - parsed.fetchedAt < WEATHER_CACHE_TTL_MS
     ) {
-      return { text: parsed.text, icon: parsed.icon as WeatherDisplay["icon"] };
+      return {
+        text: parsed.text,
+        icon: parsed.icon as WeatherDisplay["icon"],
+        tempC: parsed.tempC,
+        conditionLabel: parsed.conditionLabel,
+        isRainy: parsed.isRainy,
+      };
     }
   } catch {
     // Ignore corrupt cache entries and fetch fresh weather.
@@ -172,7 +184,13 @@ async function fetchOpenMeteo(
     }
     parts.push(recommendation);
 
-    return { text: parts.join(" · "), icon };
+    return {
+      text: parts.join(" · "),
+      icon,
+      tempC: roundedTemp,
+      conditionLabel: label,
+      isRainy: isRainy || rainChance >= 45,
+    };
   } finally {
     clearTimeout(timeoutId);
   }

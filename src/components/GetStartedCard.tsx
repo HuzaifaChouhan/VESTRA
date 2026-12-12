@@ -28,6 +28,7 @@ import Animated, {
 
 import { useAuth } from "@/auth/AuthProvider";
 import { FadeInUp } from "@/components/FadeInUp";
+import { RADIUS } from "@/constants/radius";
 import type { Outfit, WardrobeItem } from "@/constants/wardrobe";
 import { useProfile } from "@/profile/ProfileProvider";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -748,7 +749,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
   },
   card: {
-    borderRadius: 22,
+    borderRadius: RADIUS.sharp,
     borderWidth: 1,
     padding: 16,
     gap: 12,
@@ -779,18 +780,18 @@ const styles = StyleSheet.create({
   dismissBtn: {
     width: 26,
     height: 26,
-    borderRadius: 13,
+    borderRadius: RADIUS.pill,
     alignItems: "center",
     justifyContent: "center",
   },
   progressTrack: {
     height: 6,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     overflow: "hidden",
   },
   progressFill: {
     height: "100%",
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
   },
   stepList: {
     gap: 6,
@@ -801,7 +802,7 @@ const styles = StyleSheet.create({
     gap: 11,
     paddingHorizontal: 10,
     paddingVertical: 9,
-    borderRadius: 14,
+    borderRadius: RADIUS.sharp,
     borderWidth: 1,
   },
   stepRowPlain: {
@@ -810,7 +811,7 @@ const styles = StyleSheet.create({
   checkCircleDone: {
     width: 22,
     height: 22,
-    borderRadius: 11,
+    borderRadius: RADIUS.pill,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
@@ -818,7 +819,7 @@ const styles = StyleSheet.create({
   checkCircleOpen: {
     width: 22,
     height: 22,
-    borderRadius: 11,
+    borderRadius: RADIUS.pill,
     borderWidth: 2,
     alignItems: "center",
     justifyContent: "center",
@@ -826,7 +827,7 @@ const styles = StyleSheet.create({
   checkInnerDot: {
     width: 7,
     height: 7,
-    borderRadius: 3.5,
+    borderRadius: RADIUS.pill,
   },
   stepCopy: {
     flex: 1,
@@ -870,7 +871,7 @@ const styles = StyleSheet.create({
   celebrationBadge: {
     width: 54,
     height: 54,
-    borderRadius: 27,
+    borderRadius: RADIUS.pill,
     borderWidth: 1.5,
     alignItems: "center",
     justifyContent: "center",

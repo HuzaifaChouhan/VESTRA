@@ -11,6 +11,7 @@ import Animated, {
   type SharedValue,
 } from "react-native-reanimated";
 
+import { RADIUS } from "@/constants/radius";
 import { useTheme } from "@/theme/ThemeProvider";
 
 export const WARDROBE_REFRESH_ICONS = [
@@ -213,7 +214,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
     paddingHorizontal: 12,
     paddingVertical: 9,
-    borderRadius: 12,
+    borderRadius: RADIUS.sharp,
     borderWidth: 1,
   },
   errorText: {

@@ -20,6 +20,7 @@ import {
   formatItemKindLabel,
   getItemDisplayColor,
 } from "@/constants/itemOptions";
+import { RADIUS } from "@/constants/radius";
 import {
   CATEGORIES,
   OUTFIT_OCCASIONS,
@@ -456,7 +457,7 @@ const styles = StyleSheet.create({
   firstLabel: { marginTop: 4 },
   input: {
     height: 48,
-    borderRadius: 14,
+    borderRadius: RADIUS.sharp,
     borderWidth: 1,
     paddingHorizontal: 14,
     fontSize: 15,
@@ -465,7 +466,7 @@ const styles = StyleSheet.create({
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: {
     borderWidth: 1,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     paddingHorizontal: 14,
     paddingVertical: 8,
   },
@@ -476,7 +477,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
     borderWidth: 1,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     paddingHorizontal: 10,
     paddingVertical: 6,
     maxWidth: 180,
@@ -484,13 +485,13 @@ const styles = StyleSheet.create({
   selectedDot: {
     width: 12,
     height: 12,
-    borderRadius: 6,
+    borderRadius: RADIUS.pill,
     borderWidth: 1,
   },
   selectedPillText: { fontSize: 12, fontWeight: "600", flexShrink: 1 },
   filterRow: { gap: 8, paddingBottom: 12 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: GAP },
-  pieceCard: { borderRadius: 16, overflow: "hidden" },
+  pieceCard: { borderRadius: RADIUS.sharp, overflow: "hidden" },
   pieceTile: {
     height: 104,
     alignItems: "center",
@@ -506,7 +507,7 @@ const styles = StyleSheet.create({
     right: 8,
     width: 24,
     height: 24,
-    borderRadius: 12,
+    borderRadius: RADIUS.pill,
     borderWidth: 1.5,
     alignItems: "center",
     justifyContent: "center",
@@ -516,7 +517,7 @@ const styles = StyleSheet.create({
   pieceMeta: { fontSize: 11 },
   emptyWardrobe: {
     borderWidth: 1,
-    borderRadius: 18,
+    borderRadius: RADIUS.sharp,
     padding: 24,
     alignItems: "center",
     gap: 8,
@@ -527,21 +528,21 @@ const styles = StyleSheet.create({
     marginTop: 6,
     paddingHorizontal: 18,
     paddingVertical: 10,
-    borderRadius: 12,
+    borderRadius: RADIUS.pill,
   },
   addItemText: { fontSize: 14, fontWeight: "700" },
   error: { fontSize: 13, fontWeight: "600", marginTop: 14 },
   actions: { marginTop: 28, gap: 12 },
   save: {
     height: 52,
-    borderRadius: 16,
+    borderRadius: RADIUS.pill,
     alignItems: "center",
     justifyContent: "center",
   },
   saveText: { fontSize: 16, fontWeight: "700" },
   cancel: {
     height: 48,
-    borderRadius: 16,
+    borderRadius: RADIUS.pill,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",

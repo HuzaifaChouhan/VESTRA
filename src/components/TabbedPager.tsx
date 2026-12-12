@@ -20,6 +20,7 @@ import {
 } from "react-native";
 import { GestureDetector, useNativeGesture } from "react-native-gesture-handler";
 
+import { RADIUS } from "@/constants/radius";
 import { useTheme } from "@/theme/ThemeProvider";
 import { usePullToRefreshPager } from "./PullToRefresh";
 
@@ -457,7 +458,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: 2,
     bottom: 2,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
   },
   tabButton: {
     flexGrow: 1,

@@ -35,6 +35,7 @@ import {
   getClosetRailLabel,
   type ClosetRailCategory,
 } from "@/constants/closetRail";
+import { RADIUS } from "@/constants/radius";
 import { useTheme } from "@/theme/ThemeProvider";
 
 export const CLOSET_EXPANDED_HEIGHT = 196;
@@ -621,12 +622,7 @@ export function ClosetRail({
       [CLOSET_EXPANDED_HEIGHT, CLOSET_SLIM_HEIGHT],
       Extrapolation.CLAMP
     ),
-    borderRadius: interpolate(
-      collapseProgress.value,
-      [0, 1],
-      [22, 16],
-      Extrapolation.CLAMP
-    ),
+    borderRadius: RADIUS.sharp,
   }));
 
   const wallParallaxStyle = useAnimatedStyle(() => ({
@@ -948,7 +944,7 @@ const styles = StyleSheet.create({
     top: 0,
     bottom: 0,
     width: 7,
-    borderRadius: 3,
+    borderRadius: RADIUS.sharp,
     backgroundColor: "#9D762B",
     borderWidth: 1,
     borderColor: "#E8CB7D",
@@ -1031,13 +1027,13 @@ const styles = StyleSheet.create({
   labelPill: {
     paddingHorizontal: 10,
     paddingVertical: 2.5,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     maxWidth: ITEM_BOX_WIDTH - 16,
     overflow: "hidden",
     zIndex: 4,
   },
   labelActiveBg: {
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     borderWidth: 1,
   },
   labelText: {

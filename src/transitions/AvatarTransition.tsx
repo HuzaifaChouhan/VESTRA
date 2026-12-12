@@ -11,6 +11,7 @@ import {
 } from "react";
 import { Animated, Easing, Image, StyleSheet, Text, View } from "react-native";
 
+import { RADIUS } from "@/constants/radius";
 import { useTheme } from "@/theme/ThemeProvider";
 
 export const AVATAR_SIZE = 84;
@@ -171,7 +172,7 @@ const styles = StyleSheet.create({
     top: 0,
     width: AVATAR_SIZE,
     height: AVATAR_SIZE,
-    borderRadius: AVATAR_SIZE / 2,
+    borderRadius: RADIUS.pill,
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",

@@ -62,6 +62,9 @@ CLOTH_MODEL_NAME = (
 MAX_FILE_BYTES = 10 * 1024 * 1024  # 10 MB
 MAX_IMAGE_SIDE = 1024
 ANALYZE_MAX_SIDE = 320
+PHOTO_CHECK_MAX_SIDE = 512
+PHOTO_CHECK_MIN_BRIGHTNESS = 70.0
+PHOTO_CHECK_MIN_SHARPNESS = 60.0
 TRIM_PADDING_PX = 16
 ALPHA_CUTOFF = 40
 ANALYZE_ALPHA_MIN = 128
@@ -907,6 +910,77 @@ async def analyze_item(
         raise HTTPException(
             status_code=500,
             detail="Failed to analyze image colors.",
+        )
+    finally:
+        del raw_bytes
+        gc.collect()
+
+    return result
+
+
+def _check_photo_quality_sync(raw_bytes: bytes) -> dict[str, object]:
+    prepared = None
+    rgb = None
+    gray = None
+    gray_arr = None
+    laplacian = None
+    try:
+        prepared = _decode_uploaded_rgba(
+            raw_bytes, PHOTO_CHECK_MAX_SIDE, Image.Resampling.BILINEAR
+        )
+        rgb = prepared.convert("RGB")
+        prepared.close()
+        prepared = None
+
+        gray = rgb.convert("L")
+        rgb.close()
+        rgb = None
+
+        gray_arr = np.asarray(gray, dtype=np.uint8)
+        brightness = float(np.mean(gray_arr))
+        laplacian = cv2.Laplacian(gray_arr, cv2.CV_64F)
+        sharpness = float(laplacian.var())
+
+        issues: list[str] = []
+        if brightness < PHOTO_CHECK_MIN_BRIGHTNESS:
+            issues.append("dark")
+        if sharpness < PHOTO_CHECK_MIN_SHARPNESS:
+            issues.append("blurry")
+
+        return {
+            "ok": len(issues) == 0,
+            "issues": issues,
+            "brightness": round(brightness, 2),
+            "sharpness": round(sharpness, 2),
+        }
+    finally:
+        for img in (prepared, rgb, gray):
+            if img is not None:
+                try:
+                    img.close()
+                except Exception:
+                    pass
+        del prepared, rgb, gray, gray_arr, laplacian
+
+
+@app.post("/check-photo")
+async def check_photo(
+    request: Request,
+    file: UploadFile = File(...),
+    auth_user: AuthenticatedUser = Depends(_verify_supabase_user),
+):
+    request.state.user_id = auth_user.user_id
+    raw_bytes = await _read_validated_upload(file)
+
+    try:
+        result = await run_in_threadpool(_check_photo_quality_sync, raw_bytes)
+    except InvalidImageError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception:
+        logger.exception("Unexpected error during photo quality check.")
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to check photo quality.",
         )
     finally:
         del raw_bytes

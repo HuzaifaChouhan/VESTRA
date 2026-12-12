@@ -20,6 +20,7 @@ import {
   PHOTO_TUTORIAL_TIPS,
   type PhotoTutorialTip,
 } from "@/constants/photoTutorial";
+import { RADIUS } from "@/constants/radius";
 import { useTheme } from "@/theme/ThemeProvider";
 
 const SERIF_FONT = Platform.select({
@@ -316,7 +317,7 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
   },
   stepPill: {
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     paddingHorizontal: 12,
     paddingVertical: 5,
   },
@@ -353,7 +354,7 @@ const styles = StyleSheet.create({
   slotCard: {
     flex: 1,
     width: "100%",
-    borderRadius: 20,
+    borderRadius: RADIUS.sharp,
     borderWidth: 1.5,
     overflow: "hidden",
   },
@@ -371,7 +372,7 @@ const styles = StyleSheet.create({
   slotIconCircle: {
     width: 56,
     height: 56,
-    borderRadius: 28,
+    borderRadius: RADIUS.pill,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
@@ -386,7 +387,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: 10,
     left: 10,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     borderWidth: 1,
     paddingHorizontal: 11,
     paddingVertical: 4,
@@ -401,7 +402,7 @@ const styles = StyleSheet.create({
     right: 10,
     width: 24,
     height: 24,
-    borderRadius: 12,
+    borderRadius: RADIUS.pill,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -434,14 +435,14 @@ const styles = StyleSheet.create({
   },
   dot: {
     height: 8,
-    borderRadius: 4,
+    borderRadius: RADIUS.pill,
   },
   primaryBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     paddingHorizontal: 22,
     height: 46,
   },

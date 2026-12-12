@@ -18,6 +18,7 @@ import {
 } from "react-native";
 
 import { FadeInUp } from "@/components/FadeInUp";
+import { RADIUS } from "@/constants/radius";
 import { useProfile } from "@/profile/ProfileProvider";
 import { useTheme } from "@/theme/ThemeProvider";
 import {
@@ -438,7 +439,7 @@ const styles = StyleSheet.create({
   avatar: {
     width: AVATAR_SIZE,
     height: AVATAR_SIZE,
-    borderRadius: AVATAR_SIZE / 2,
+    borderRadius: RADIUS.pill,
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",
@@ -462,7 +463,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 5,
     borderWidth: 1,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     paddingHorizontal: 12,
     paddingVertical: 7,
   },
@@ -486,7 +487,7 @@ const styles = StyleSheet.create({
   },
   input: {
     borderWidth: 1,
-    borderRadius: 12,
+    borderRadius: RADIUS.sharp,
     paddingHorizontal: 14,
     paddingVertical: 13,
     fontSize: 16,
@@ -502,7 +503,7 @@ const styles = StyleSheet.create({
   },
   genderOption: {
     borderWidth: 1,
-    borderRadius: 20,
+    borderRadius: RADIUS.pill,
     paddingHorizontal: 14,
     paddingVertical: 10,
   },
@@ -510,7 +511,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     minHeight: 52,
-    borderRadius: 12,
+    borderRadius: RADIUS.pill,
     marginTop: 8,
   },
   buttonText: {

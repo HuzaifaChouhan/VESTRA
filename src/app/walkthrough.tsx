@@ -31,6 +31,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { RADIUS } from "@/constants/radius";
 import { useWalkthrough } from "@/onboarding/WalkthroughProvider";
 
 const SERIF_FONT = Platform.select({
@@ -590,7 +591,7 @@ const styles = StyleSheet.create({
     transform: [{ rotate: "26deg" }, { translateX: -2 }],
   },
   garmentShape: {
-    borderRadius: 12,
+    borderRadius: RADIUS.sharp,
     marginTop: -1,
   },
   centerVisualStage: {
@@ -601,7 +602,7 @@ const styles = StyleSheet.create({
   },
   outfitShowcaseCard: {
     width: 214,
-    borderRadius: 28,
+    borderRadius: RADIUS.sharp,
     backgroundColor: "#FDFBF7",
     borderWidth: 1,
     borderColor: "#D6E0D3",
@@ -624,19 +625,19 @@ const styles = StyleSheet.create({
   pieceTop: {
     width: 112,
     height: 52,
-    borderRadius: 14,
+    borderRadius: RADIUS.sharp,
     backgroundColor: "#D8CEBD",
   },
   pieceBottom: {
     width: 92,
     height: 66,
-    borderRadius: 14,
+    borderRadius: RADIUS.sharp,
     backgroundColor: "#5B7DB1",
   },
   pieceShoes: {
     width: 76,
     height: 28,
-    borderRadius: 14,
+    borderRadius: RADIUS.sharp,
     backgroundColor: "#96B591",
   },
   sageGlowStage: {
@@ -652,7 +653,7 @@ const styles = StyleSheet.create({
   weatherPillDark: {
     paddingHorizontal: 20,
     paddingVertical: 11,
-    borderRadius: 999,
+    borderRadius: RADIUS.sharp,
     backgroundColor: "rgba(255, 255, 255, 0.06)",
     borderWidth: 1,
     borderColor: "rgba(168, 196, 164, 0.25)",
@@ -695,12 +696,12 @@ const styles = StyleSheet.create({
   },
   dot: {
     height: 8,
-    borderRadius: 4,
+    borderRadius: RADIUS.pill,
   },
   nextButton: {
     width: 56,
     height: 56,
-    borderRadius: 28,
+    borderRadius: RADIUS.pill,
     alignItems: "center",
     justifyContent: "center",
   },

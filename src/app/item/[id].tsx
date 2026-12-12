@@ -27,6 +27,7 @@ import {
   formatOptionLabel,
   getItemDisplayColor,
 } from "@/constants/itemOptions";
+import { RADIUS } from "@/constants/radius";
 import { formatCategoryLabel } from "@/constants/wardrobe";
 import { useTheme } from "@/theme/ThemeProvider";
 import { useWardrobe } from "@/wardrobe/WardrobeProvider";
@@ -642,7 +643,7 @@ const styles = StyleSheet.create({
   circleButton: {
     width: 42,
     height: 42,
-    borderRadius: 21,
+    borderRadius: RADIUS.pill,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
@@ -657,8 +658,8 @@ const styles = StyleSheet.create({
   },
   sheet: {
     flex: 1,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
+    borderTopLeftRadius: RADIUS.sharp,
+    borderTopRightRadius: RADIUS.sharp,
     borderTopWidth: 1,
     paddingHorizontal: 20,
     paddingTop: 10,
@@ -666,7 +667,7 @@ const styles = StyleSheet.create({
   handle: {
     width: 38,
     height: 4,
-    borderRadius: 2,
+    borderRadius: RADIUS.pill,
     alignSelf: "center",
     marginBottom: 16,
   },
@@ -701,7 +702,7 @@ const styles = StyleSheet.create({
   swatchRing: {
     width: 42,
     height: 42,
-    borderRadius: 21,
+    borderRadius: RADIUS.pill,
     borderWidth: 2,
     padding: 3,
     alignItems: "center",
@@ -710,12 +711,12 @@ const styles = StyleSheet.create({
   swatchFill: {
     width: "100%",
     height: "100%",
-    borderRadius: 17,
+    borderRadius: RADIUS.pill,
     borderWidth: 1,
   },
   detailsCard: {
     marginTop: 22,
-    borderRadius: 18,
+    borderRadius: RADIUS.sharp,
     borderWidth: 1,
     overflow: "hidden",
   },
@@ -745,7 +746,7 @@ const styles = StyleSheet.create({
   colorDot: {
     width: 20,
     height: 20,
-    borderRadius: 10,
+    borderRadius: RADIUS.pill,
     borderWidth: 1,
   },
   notesBlock: {
@@ -775,7 +776,7 @@ const styles = StyleSheet.create({
   primaryButton: {
     flex: 1,
     height: 52,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -788,7 +789,7 @@ const styles = StyleSheet.create({
   deleteButton: {
     height: 52,
     paddingHorizontal: 18,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     borderWidth: 1,
     flexDirection: "row",
     alignItems: "center",
@@ -822,7 +823,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
     paddingHorizontal: 20,
     paddingVertical: 12,
-    borderRadius: 14,
+    borderRadius: RADIUS.pill,
   },
   backButtonText: {
     fontSize: 15,

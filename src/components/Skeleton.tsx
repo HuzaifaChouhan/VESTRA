@@ -12,6 +12,7 @@ import {
   type ViewStyle,
 } from "react-native";
 
+import { RADIUS } from "@/constants/radius";
 import { useTheme } from "@/theme/ThemeProvider";
 
 const SHIMMER_DURATION_MS = 1400;
@@ -113,7 +114,7 @@ type SkeletonProps = {
 export function Skeleton({
   width,
   height,
-  borderRadius = 10,
+  borderRadius = RADIUS.sharp,
   style,
 }: SkeletonProps) {
   const { isDark } = useTheme();
@@ -326,7 +327,7 @@ export function FadeInImage({
   style,
   containerStyle,
   resizeMode = "cover",
-  borderRadius = 0,
+  borderRadius = RADIUS.sharp,
   fallback,
   onLoadStateChange,
 }: FadeInImageProps) {

@@ -21,6 +21,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { RADIUS } from "@/constants/radius";
 import {
   ADD_BUTTON_RAISE,
   ADD_BUTTON_SIZE,
@@ -417,7 +418,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     height: TAB_BAR_HEIGHT,
     paddingHorizontal: 6,
-    borderRadius: 28,
+    borderRadius: RADIUS.pill,
     borderWidth: 1,
     overflow: "hidden",
     flexDirection: "row",
@@ -425,7 +426,7 @@ const styles = StyleSheet.create({
   item: {
     flex: 1,
     margin: 4,
-    borderRadius: 18,
+    borderRadius: RADIUS.pill,
     alignItems: "center",
     justifyContent: "center",
     gap: 3,
@@ -443,7 +444,7 @@ const styles = StyleSheet.create({
   addButton: {
     width: ADD_BUTTON_SIZE,
     height: ADD_BUTTON_SIZE,
-    borderRadius: ADD_BUTTON_SIZE / 2,
+    borderRadius: RADIUS.pill,
     borderWidth: 4,
     alignItems: "center",
     justifyContent: "center",
@@ -481,7 +482,7 @@ const styles = StyleSheet.create({
   },
   soonBadge: {
     borderWidth: 1,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     paddingHorizontal: 8,
     paddingVertical: 2,
   },

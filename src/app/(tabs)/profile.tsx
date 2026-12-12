@@ -1,4 +1,5 @@
 import { useAuth } from "@/auth/AuthProvider";
+import { RADIUS } from "@/constants/radius";
 import { useOutfits } from "@/outfits/OutfitsProvider";
 import { useProfile } from "@/profile/ProfileProvider";
 import { useTabBarSpace } from "@/theme/layout";
@@ -219,7 +220,7 @@ const styles = StyleSheet.create({
   avatar: {
     width: AVATAR_SIZE,
     height: AVATAR_SIZE,
-    borderRadius: AVATAR_SIZE / 2,
+    borderRadius: RADIUS.pill,
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",
@@ -231,18 +232,18 @@ const styles = StyleSheet.create({
   },
   avatarText: { fontSize: 32, fontWeight: "600" },
   name: { fontSize: 20, fontWeight: "600" },
-  card: { borderWidth: 1, borderRadius: 16 },
+  card: { borderWidth: 1, borderRadius: RADIUS.sharp },
   statsRow: { flexDirection: "row", paddingVertical: 16 },
   stat: { flex: 1, alignItems: "center", gap: 2 },
   statValue: { fontSize: 22, fontWeight: "600" },
   section: { gap: 8 },
   sectionLabel: { fontSize: 13 },
-  segmented: { flexDirection: "row", borderRadius: 12, padding: 4 },
+  segmented: { flexDirection: "row", borderRadius: RADIUS.pill, padding: 4 },
   segment: {
     flex: 1,
     alignItems: "center",
     paddingVertical: 10,
-    borderRadius: 9,
+    borderRadius: RADIUS.pill,
   },
   row: {
     flexDirection: "row",

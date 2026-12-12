@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/auth/AuthProvider";
 import { FadeInUp } from "@/components/FadeInUp";
 import { PRIVACY_POLICY_URL, TERMS_URL } from "@/constants/legal";
+import { RADIUS } from "@/constants/radius";
 import { supabase } from "@/lib/supabase";
 import { useTheme } from "@/theme/ThemeProvider";
 
@@ -363,11 +364,11 @@ const styles = StyleSheet.create({
   section: { gap: 8 },
   dangerSection: { gap: 8, marginTop: 8 },
   sectionLabel: { fontSize: 13 },
-  card: { borderWidth: 1, borderRadius: 16, overflow: "hidden" },
+  card: { borderWidth: 1, borderRadius: RADIUS.sharp, overflow: "hidden" },
   infoCard: { padding: 16, gap: 10 },
   bulletList: { gap: 8 },
   bulletRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  bulletDot: { width: 6, height: 6, borderRadius: 3 },
+  bulletDot: { width: 6, height: 6, borderRadius: RADIUS.pill },
   bodyText: { fontSize: 15, lineHeight: 21 },
   mutedBody: { fontSize: 13, lineHeight: 19 },
   row: {
@@ -387,7 +388,7 @@ const styles = StyleSheet.create({
   },
   modalCard: {
     borderWidth: 1,
-    borderRadius: 20,
+    borderRadius: RADIUS.sharp,
     padding: 20,
     gap: 14,
   },
@@ -403,7 +404,7 @@ const styles = StyleSheet.create({
   confirmInput: {
     height: 46,
     borderWidth: 1,
-    borderRadius: 12,
+    borderRadius: RADIUS.sharp,
     paddingHorizontal: 14,
     fontSize: 15,
     fontWeight: "600",
@@ -417,7 +418,7 @@ const styles = StyleSheet.create({
   modalButton: {
     flex: 1,
     height: 46,
-    borderRadius: 12,
+    borderRadius: RADIUS.pill,
     alignItems: "center",
     justifyContent: "center",
   },

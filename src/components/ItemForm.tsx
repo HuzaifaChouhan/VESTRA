@@ -50,8 +50,11 @@ import {
 import {
   DailyLimitReachedError,
   analyzeItem,
+  checkPhotoQuality,
   removeBackground,
+  type PhotoQualityIssue,
 } from "@/lib/aiService";
+import { RADIUS } from "@/constants/radius";
 import { useTheme } from "@/theme/ThemeProvider";
 
 export type ItemFormValues = Omit<WardrobeItem, "id">;
@@ -105,6 +108,11 @@ export function ItemForm({
   const [cutoutImageUri, setCutoutImageUri] = useState<string | null>(null);
   const [useOriginalPhoto, setUseOriginalPhoto] = useState(false);
   const [isRemovingBg, setIsRemovingBg] = useState(false);
+  const [isCheckingPhoto, setIsCheckingPhoto] = useState(false);
+  const [photoWarning, setPhotoWarning] = useState<{
+    uri: string;
+    issues: PhotoQualityIssue[];
+  } | null>(null);
   const [overlayVisible, setOverlayVisible] = useState(false);
   const [showSkipButton, setShowSkipButton] = useState(false);
   const [bgStatusMessage, setBgStatusMessage] = useState("");
@@ -148,8 +156,11 @@ export function ItemForm({
   const isMountedRef = useRef(true);
   const removalSeqRef = useRef(0);
   const analysisSeqRef = useRef(0);
+  const checkSeqRef = useRef(0);
   const abortControllerRef = useRef<AbortController | null>(null);
   const analysisAbortRef = useRef<AbortController | null>(null);
+  const checkAbortRef = useRef<AbortController | null>(null);
+  const lastPhotoSourceRef = useRef<"camera" | "gallery">("gallery");
   const hasUserPickedColorRef = useRef(false);
 
   const overlayVisibleRef = useRef(overlayVisible);
@@ -163,6 +174,7 @@ export function ItemForm({
       isMountedRef.current = false;
       abortControllerRef.current?.abort();
       analysisAbortRef.current?.abort();
+      checkAbortRef.current?.abort();
     };
   }, []);
 
@@ -253,6 +265,12 @@ export function ItemForm({
     removalSeqRef.current += 1;
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
+  }
+
+  function cancelPendingPhotoCheck() {
+    checkSeqRef.current += 1;
+    checkAbortRef.current?.abort();
+    checkAbortRef.current = null;
   }
 
   function cancelPendingColorAnalysis() {
@@ -347,11 +365,63 @@ export function ItemForm({
     }
   }
 
+  async function checkAndProcessPhoto(pickedUri: string) {
+    cancelPendingPhotoCheck();
+    const checkId = checkSeqRef.current;
+    const controller = new AbortController();
+    checkAbortRef.current = controller;
+
+    setIsCheckingPhoto(true);
+    let checkResult = null;
+    try {
+      checkResult = await checkPhotoQuality(pickedUri, controller.signal);
+    } finally {
+      if (isMountedRef.current && checkId === checkSeqRef.current) {
+        setIsCheckingPhoto(false);
+      }
+    }
+
+    if (
+      !isMountedRef.current ||
+      checkId !== checkSeqRef.current ||
+      controller.signal.aborted
+    ) {
+      return;
+    }
+
+    if (checkResult && !checkResult.ok && checkResult.issues.length > 0) {
+      setPhotoWarning({ uri: pickedUri, issues: checkResult.issues });
+      return;
+    }
+
+    void processPhotoBackground(pickedUri);
+  }
+
+  function handleRetakeWarningPhoto() {
+    setPhotoWarning(null);
+    if (lastPhotoSourceRef.current === "camera") {
+      void takePhoto();
+    } else {
+      void pickFromGallery();
+    }
+  }
+
+  function handleUseWarningPhotoAnyway() {
+    const pending = photoWarning;
+    setPhotoWarning(null);
+    if (pending) {
+      void processPhotoBackground(pending.uri);
+    }
+  }
+
   function applyPickerResult(result: ImagePicker.ImagePickerResult) {
     if (result.canceled || !result.assets?.[0]?.uri) return;
     const pickedUri = result.assets[0].uri;
+    cancelPendingPhotoCheck();
     cancelPendingBackgroundRemoval();
     cancelPendingColorAnalysis();
+    setPhotoWarning(null);
+    setIsCheckingPhoto(false);
     setImageUri(pickedUri);
     setCutoutImageUri(null);
     setUseOriginalPhoto(false);
@@ -360,15 +430,18 @@ export function ItemForm({
     setBgDebugReason("");
 
     if (enableBackgroundRemoval) {
-      void processPhotoBackground(pickedUri);
+      void checkAndProcessPhoto(pickedUri);
     } else {
       void analyzeAndApplyColors(pickedUri);
     }
   }
 
   function handleClearPhoto() {
+    cancelPendingPhotoCheck();
     cancelPendingBackgroundRemoval();
     cancelPendingColorAnalysis();
+    setPhotoWarning(null);
+    setIsCheckingPhoto(false);
     setImageUri(null);
     setCutoutImageUri(null);
     setUseOriginalPhoto(false);
@@ -428,11 +501,13 @@ export function ItemForm({
   }
 
   async function pickFromGallery() {
+    lastPhotoSourceRef.current = "gallery";
     const result = await ImagePicker.launchImageLibraryAsync(ITEM_IMAGE_PICKER_OPTIONS);
     applyPickerResult(result);
   }
 
   async function takePhoto() {
+    lastPhotoSourceRef.current = "camera";
     const permission = await ImagePicker.requestCameraPermissionsAsync();
     if (!permission.granted) {
       Alert.alert("Camera permission needed", "Allow camera access to take a photo.");
@@ -443,7 +518,7 @@ export function ItemForm({
   }
 
   async function handleSubmit() {
-    if (isSubmitting || isRemovingBg) return;
+    if (isSubmitting || isRemovingBg || isCheckingPhoto) return;
     let hasValidationError = false;
     if (name.trim() === "") {
       setError("Give this item a name.");
@@ -568,7 +643,23 @@ export function ItemForm({
           </View>
         )}
 
-        {bgStatusMessage !== "" && !isRemovingBg && (
+        {isCheckingPhoto && !isRemovingBg && (
+          <View
+            style={[
+              styles.bgStatusRow,
+              { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+            ]}
+          >
+            <ActivityIndicator size="small" color={colors.primary} />
+            <View style={styles.bgStatusTextWrap}>
+              <Text style={[styles.bgStatusText, { color: colors.textMuted }]}>
+                Checking photo...
+              </Text>
+            </View>
+          </View>
+        )}
+
+        {bgStatusMessage !== "" && !isRemovingBg && !isCheckingPhoto && (
           <View
             style={[
               styles.bgStatusRow,
@@ -1060,6 +1151,77 @@ export function ItemForm({
           </View>
         </GestureHandlerRootView>
       </Modal>
+
+      {/* Photo quality warning dialog */}
+      <Modal
+        transparent
+        visible={Boolean(photoWarning)}
+        animationType="fade"
+        statusBarTranslucent
+        navigationBarTranslucent
+        onRequestClose={handleUseWarningPhotoAnyway}
+      >
+        <View style={styles.pickerBackdrop}>
+          <View
+            style={[
+              styles.pickerCard,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[styles.pickerTitle, { color: colors.text }]}>
+              This photo may not work well
+            </Text>
+
+            <View style={styles.warningMessages}>
+              {photoWarning?.issues.includes("dark") && (
+                <Text style={[styles.warningLine, { color: colors.textMuted }]}>
+                  It looks too dark. Try brighter, even light.
+                </Text>
+              )}
+              {photoWarning?.issues.includes("blurry") && (
+                <Text style={[styles.warningLine, { color: colors.textMuted }]}>
+                  It looks blurry. Hold the phone steady and tap to focus.
+                </Text>
+              )}
+            </View>
+
+            <View style={styles.pickerActions}>
+              <Pressable
+                onPress={handleRetakeWarningPhoto}
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  styles.pickerActionBtn,
+                  {
+                    backgroundColor: colors.surfaceAlt,
+                    borderColor: colors.border,
+                  },
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text style={[styles.pickerCancelText, { color: colors.text }]}>
+                  Retake
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={handleUseWarningPhotoAnyway}
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  styles.pickerActionBtn,
+                  {
+                    backgroundColor: colors.primary,
+                    borderColor: colors.primary,
+                  },
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text style={[styles.pickerApplyText, { color: colors.onPrimary }]}>
+                  Use anyway
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </>
   );
 }
@@ -1068,7 +1230,7 @@ const styles = StyleSheet.create({
   content: { padding: 16, paddingBottom: 48 },
   photo: {
     height: 280,
-    borderRadius: 20,
+    borderRadius: RADIUS.sharp,
     borderWidth: 1,
     overflow: "hidden",
     alignItems: "center",
@@ -1080,7 +1242,7 @@ const styles = StyleSheet.create({
     right: 12,
     width: 32,
     height: 32,
-    borderRadius: 16,
+    borderRadius: RADIUS.pill,
     backgroundColor: "rgba(0, 0, 0, 0.58)",
     alignItems: "center",
     justifyContent: "center",
@@ -1095,7 +1257,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 6,
     height: 44,
-    borderRadius: 14,
+    borderRadius: RADIUS.pill,
     borderWidth: 1,
   },
   photoButtonText: { fontSize: 14, fontWeight: "600" },
@@ -1107,7 +1269,7 @@ const styles = StyleSheet.create({
     marginTop: 10,
     paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 14,
+    borderRadius: RADIUS.sharp,
     borderWidth: 1,
   },
   toggleLabel: { fontSize: 13, fontWeight: "600" },
@@ -1118,7 +1280,7 @@ const styles = StyleSheet.create({
     marginTop: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    borderRadius: 12,
+    borderRadius: RADIUS.sharp,
     borderWidth: 1,
   },
   bgStatusTextWrap: { flex: 1, gap: 2 },
@@ -1133,7 +1295,7 @@ const styles = StyleSheet.create({
   },
   input: {
     height: 48,
-    borderRadius: 14,
+    borderRadius: RADIUS.sharp,
     borderWidth: 1,
     paddingHorizontal: 14,
     fontSize: 15,
@@ -1143,15 +1305,15 @@ const styles = StyleSheet.create({
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   chip: {
     borderWidth: 1,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     paddingHorizontal: 14,
     paddingVertical: 8,
   },
   chipText: { fontSize: 13, fontWeight: "600" },
-  swatch: { width: 40, height: 40, borderRadius: 20 },
+  swatch: { width: 40, height: 40, borderRadius: RADIUS.pill },
   customColorChip: {
     height: 40,
-    borderRadius: 20,
+    borderRadius: RADIUS.pill,
     paddingHorizontal: 14,
     flexDirection: "row",
     alignItems: "center",
@@ -1160,13 +1322,13 @@ const styles = StyleSheet.create({
   customColorDot: {
     width: 16,
     height: 16,
-    borderRadius: 8,
+    borderRadius: RADIUS.pill,
     borderWidth: 1,
   },
   moreHeader: {
     marginTop: 24,
     height: 48,
-    borderRadius: 14,
+    borderRadius: RADIUS.sharp,
     borderWidth: 1,
     paddingHorizontal: 14,
     flexDirection: "row",
@@ -1185,11 +1347,11 @@ const styles = StyleSheet.create({
   moreDot: {
     width: 7,
     height: 7,
-    borderRadius: 4,
+    borderRadius: RADIUS.pill,
   },
   moreBody: {
     marginTop: 10,
-    borderRadius: 16,
+    borderRadius: RADIUS.sharp,
     borderWidth: 1,
     padding: 14,
     gap: 8,
@@ -1202,14 +1364,14 @@ const styles = StyleSheet.create({
   },
   subInput: {
     height: 44,
-    borderRadius: 12,
+    borderRadius: RADIUS.sharp,
     borderWidth: 1,
     paddingHorizontal: 12,
     fontSize: 14,
   },
   notesInput: {
     minHeight: 84,
-    borderRadius: 12,
+    borderRadius: RADIUS.sharp,
     borderWidth: 1,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -1218,14 +1380,14 @@ const styles = StyleSheet.create({
   actions: { marginTop: 32, gap: 12 },
   save: {
     height: 52,
-    borderRadius: 16,
+    borderRadius: RADIUS.pill,
     alignItems: "center",
     justifyContent: "center",
   },
   saveText: { fontSize: 16, fontWeight: "700" },
   cancel: {
     height: 48,
-    borderRadius: 16,
+    borderRadius: RADIUS.pill,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
@@ -1242,7 +1404,7 @@ const styles = StyleSheet.create({
   overlayCard: {
     width: "100%",
     maxWidth: 300,
-    borderRadius: 24,
+    borderRadius: RADIUS.sharp,
     borderWidth: 1,
     paddingVertical: 28,
     paddingHorizontal: 24,
@@ -1257,7 +1419,7 @@ const styles = StyleSheet.create({
   overlayIconBadge: {
     width: 68,
     height: 68,
-    borderRadius: 34,
+    borderRadius: RADIUS.pill,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 6,
@@ -1275,7 +1437,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
     paddingHorizontal: 22,
     paddingVertical: 9,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     borderWidth: 1,
   },
   skipButtonText: {
@@ -1295,7 +1457,7 @@ const styles = StyleSheet.create({
   pickerCard: {
     width: "100%",
     maxWidth: 340,
-    borderRadius: 24,
+    borderRadius: RADIUS.sharp,
     borderWidth: 1,
     padding: 20,
     gap: 16,
@@ -1318,7 +1480,7 @@ const styles = StyleSheet.create({
   },
   pickerPreview: {
     height: 36,
-    borderRadius: 12,
+    borderRadius: RADIUS.sharp,
     borderWidth: 1,
   },
   colorWheel: {
@@ -1328,7 +1490,7 @@ const styles = StyleSheet.create({
   },
   brightnessSlider: {
     height: 28,
-    borderRadius: 14,
+    borderRadius: RADIUS.pill,
   },
   pickerActions: {
     flexDirection: "row",
@@ -1338,7 +1500,7 @@ const styles = StyleSheet.create({
   pickerActionBtn: {
     flex: 1,
     height: 44,
-    borderRadius: 14,
+    borderRadius: RADIUS.pill,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
@@ -1350,5 +1512,12 @@ const styles = StyleSheet.create({
   pickerApplyText: {
     fontSize: 14,
     fontWeight: "700",
+  },
+  warningMessages: {
+    gap: 6,
+  },
+  warningLine: {
+    fontSize: 14,
+    lineHeight: 20,
   },
 });

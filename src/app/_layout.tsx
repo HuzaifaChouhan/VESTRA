@@ -1,4 +1,5 @@
 import { AuthProvider, useAuth } from "@/auth/AuthProvider";
+import { RADIUS } from "@/constants/radius";
 import { isSupabaseConfigured } from "@/lib/supabase";
 import {
   WalkthroughProvider,
@@ -170,7 +171,7 @@ const styles = StyleSheet.create({
   },
   setupCard: {
     borderWidth: 1,
-    borderRadius: 18,
+    borderRadius: RADIUS.sharp,
     padding: 20,
     gap: 10,
   },

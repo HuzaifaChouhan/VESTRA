@@ -38,6 +38,7 @@ import {
   formatItemKindLabel,
   getItemDisplayColor,
 } from "@/constants/itemOptions";
+import { RADIUS } from "@/constants/radius";
 import type { Outfit, WardrobeItem } from "@/constants/wardrobe";
 import { useLocalWeather } from "@/hooks/useLocalWeather";
 import {
@@ -224,7 +225,7 @@ function SuggestedPieceTile({ piece }: { piece: WardrobeItem }) {
         <FadeInImage
           uri={piece.imageUri}
           resizeMode="contain"
-          borderRadius={14}
+          borderRadius={RADIUS.sharp}
           containerStyle={styles.suggestionImageWrap}
           onLoadStateChange={setImageLoaded}
           fallback={
@@ -939,7 +940,7 @@ function HomeFeed({
                                       <PieceThumbnail
                                         item={piece}
                                         size={42}
-                                        radius={12}
+                                        radius={RADIUS.sharp}
                                         iconSize={18}
                                       />
                                     </View>
@@ -1008,7 +1009,7 @@ function HomeFeed({
                                   key={piece.id}
                                   item={piece}
                                   size={40}
-                                  radius={11}
+                                  radius={RADIUS.sharp}
                                   iconSize={17}
                                 />
                               ))
@@ -1177,7 +1178,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
     borderWidth: 1,
-    borderRadius: 999,
+    borderRadius: RADIUS.sharp,
     paddingHorizontal: 12,
     paddingVertical: 6,
     maxWidth: "100%",
@@ -1202,7 +1203,7 @@ const styles = StyleSheet.create({
   avatarButton: {
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: RADIUS.pill,
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",
@@ -1237,7 +1238,7 @@ const styles = StyleSheet.create({
   iconCircle: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: RADIUS.pill,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
@@ -1247,7 +1248,7 @@ const styles = StyleSheet.create({
   },
   heroCard: {
     marginHorizontal: 16,
-    borderRadius: 24,
+    borderRadius: RADIUS.sharp,
     borderWidth: 1,
     padding: 18,
     gap: 12,
@@ -1265,7 +1266,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255, 255, 255, 0.16)",
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
   },
   heroLabelText: {
     color: "#FBF8F1",
@@ -1285,7 +1286,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   occasionChip: {
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     paddingHorizontal: 12,
     paddingVertical: 5,
   },
@@ -1318,7 +1319,7 @@ const styles = StyleSheet.create({
     flex: 1,
     maxWidth: 88,
     height: 92,
-    borderRadius: 14,
+    borderRadius: RADIUS.sharp,
     overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
@@ -1338,7 +1339,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
     backgroundColor: "rgba(255, 255, 255, 0.16)",
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     paddingHorizontal: 14,
     paddingVertical: 9,
   },
@@ -1354,7 +1355,7 @@ const styles = StyleSheet.create({
     gap: 6,
     marginTop: 10,
     backgroundColor: "#FBF8F1",
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     paddingHorizontal: 15,
     paddingVertical: 9,
   },
@@ -1372,7 +1373,7 @@ const styles = StyleSheet.create({
     right: 4,
     bottom: 4,
     backgroundColor: "rgba(21, 18, 21, 0.74)",
-    borderRadius: 6,
+    borderRadius: RADIUS.pill,
     paddingHorizontal: 5,
     paddingVertical: 2,
   },
@@ -1399,7 +1400,7 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   countBadge: {
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     paddingHorizontal: 8,
     paddingVertical: 2,
   },
@@ -1412,7 +1413,7 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   headerAddPill: {
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     paddingHorizontal: 11,
     paddingVertical: 5,
   },
@@ -1436,7 +1437,7 @@ const styles = StyleSheet.create({
   featuredOutfitCard: {
     width: 248,
     minHeight: 146,
-    borderRadius: 20,
+    borderRadius: RADIUS.sharp,
     borderWidth: 1,
     padding: 14,
     justifyContent: "space-between",
@@ -1453,13 +1454,13 @@ const styles = StyleSheet.create({
   },
   stackedThumbWrap: {
     borderWidth: 2,
-    borderRadius: 14,
+    borderRadius: RADIUS.sharp,
     overflow: "hidden",
   },
   compactOutfitCard: {
     width: 172,
     minHeight: 146,
-    borderRadius: 20,
+    borderRadius: RADIUS.sharp,
     borderWidth: 1,
     padding: 14,
     justifyContent: "space-between",
@@ -1480,7 +1481,7 @@ const styles = StyleSheet.create({
   emptyMiniThumb: {
     width: 40,
     height: 40,
-    borderRadius: 11,
+    borderRadius: RADIUS.sharp,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1501,7 +1502,7 @@ const styles = StyleSheet.create({
   },
   recentItemCard: {
     width: 162,
-    borderRadius: 18,
+    borderRadius: RADIUS.sharp,
     borderWidth: 1,
     overflow: "hidden",
   },
@@ -1519,7 +1520,7 @@ const styles = StyleSheet.create({
     right: 8,
     width: 28,
     height: 28,
-    borderRadius: 14,
+    borderRadius: RADIUS.pill,
     backgroundColor: "rgba(0, 0, 0, 0.38)",
     alignItems: "center",
     justifyContent: "center",
@@ -1540,7 +1541,7 @@ const styles = StyleSheet.create({
   recentItemColorDot: {
     width: 8,
     height: 8,
-    borderRadius: 4,
+    borderRadius: RADIUS.pill,
     borderWidth: 1,
   },
   recentItemMeta: {
@@ -1560,7 +1561,7 @@ const styles = StyleSheet.create({
   emptyCard: {
     marginHorizontal: 16,
     borderWidth: 1,
-    borderRadius: 18,
+    borderRadius: RADIUS.sharp,
     padding: 16,
     gap: 6,
   },
@@ -1576,7 +1577,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
     paddingHorizontal: 16,
     paddingVertical: 8,
-    borderRadius: 12,
+    borderRadius: RADIUS.pill,
   },
   retryText: {
     fontSize: 13,

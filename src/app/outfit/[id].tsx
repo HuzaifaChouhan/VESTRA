@@ -26,6 +26,7 @@ import {
   formatItemKindLabel,
   getItemDisplayColor,
 } from "@/constants/itemOptions";
+import { RADIUS } from "@/constants/radius";
 import { useOutfits } from "@/outfits/OutfitsProvider";
 import { useTheme } from "@/theme/ThemeProvider";
 import { useWardrobe } from "@/wardrobe/WardrobeProvider";
@@ -416,7 +417,7 @@ const styles = StyleSheet.create({
   hero: {
     width: "100%",
     height: 220,
-    borderRadius: 24,
+    borderRadius: RADIUS.sharp,
     borderWidth: 1,
     overflow: "hidden",
   },
@@ -449,7 +450,7 @@ const styles = StyleSheet.create({
     right: 12,
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: RADIUS.pill,
     backgroundColor: "rgba(0, 0, 0, 0.45)",
     alignItems: "center",
     justifyContent: "center",
@@ -468,7 +469,7 @@ const styles = StyleSheet.create({
   },
   occasionPill: {
     borderWidth: 1,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     paddingHorizontal: 12,
     paddingVertical: 4,
   },
@@ -487,7 +488,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   piecesCard: {
-    borderRadius: 18,
+    borderRadius: RADIUS.sharp,
     borderWidth: 1,
     overflow: "hidden",
   },
@@ -500,7 +501,7 @@ const styles = StyleSheet.create({
   pieceThumb: {
     width: 48,
     height: 48,
-    borderRadius: 12,
+    borderRadius: RADIUS.sharp,
     borderWidth: 1,
     overflow: "hidden",
     alignItems: "center",
@@ -524,7 +525,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   noPiecesCard: {
-    borderRadius: 16,
+    borderRadius: RADIUS.sharp,
     borderWidth: 1,
     padding: 16,
   },
@@ -538,7 +539,7 @@ const styles = StyleSheet.create({
   },
   primaryButton: {
     height: 52,
-    borderRadius: 16,
+    borderRadius: RADIUS.pill,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -550,7 +551,7 @@ const styles = StyleSheet.create({
   },
   deleteButton: {
     height: 52,
-    borderRadius: 16,
+    borderRadius: RADIUS.pill,
     borderWidth: 1,
     flexDirection: "row",
     alignItems: "center",
@@ -584,7 +585,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
     paddingHorizontal: 20,
     paddingVertical: 12,
-    borderRadius: 14,
+    borderRadius: RADIUS.pill,
   },
   backButtonText: {
     fontSize: 15,

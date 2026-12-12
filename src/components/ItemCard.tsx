@@ -10,6 +10,7 @@ import {
   formatItemKindLabel,
   getItemDisplayColor,
 } from "@/constants/itemOptions";
+import { RADIUS } from "@/constants/radius";
 import type { WardrobeItem } from "@/constants/wardrobe";
 import { useTheme } from "@/theme/ThemeProvider";
 import { useWardrobe } from "@/wardrobe/WardrobeProvider";
@@ -136,7 +137,7 @@ export function ItemCard({ item, width, onPress }: ItemCardProps) {
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 18,
+    borderRadius: RADIUS.sharp,
     borderWidth: 1,
     overflow: "hidden",
   },
@@ -163,7 +164,7 @@ const styles = StyleSheet.create({
     right: 8,
     width: 30,
     height: 30,
-    borderRadius: 15,
+    borderRadius: RADIUS.pill,
     backgroundColor: "rgba(0, 0, 0, 0.42)",
     alignItems: "center",
     justifyContent: "center",
@@ -174,6 +175,6 @@ const styles = StyleSheet.create({
   info: { padding: 12, gap: 3 },
   name: { fontSize: 14, fontWeight: "700" },
   metaRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  colorDot: { width: 8, height: 8, borderRadius: 4, borderWidth: 1 },
+  colorDot: { width: 8, height: 8, borderRadius: RADIUS.pill, borderWidth: 1 },
   meta: { flex: 1, fontSize: 12 },
 });

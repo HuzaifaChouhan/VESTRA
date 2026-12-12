@@ -8,6 +8,7 @@ import {
   ITEM_IMAGE_BG,
   ITEM_IMAGE_BORDER,
 } from "@/constants/itemOptions";
+import { RADIUS } from "@/constants/radius";
 import type { Outfit, WardrobeItem } from "@/constants/wardrobe";
 import { useOutfits } from "@/outfits/OutfitsProvider";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -277,7 +278,7 @@ export function OutfitCard({
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 18,
+    borderRadius: RADIUS.sharp,
     borderWidth: 1,
     overflow: "hidden",
   },
@@ -302,13 +303,13 @@ const styles = StyleSheet.create({
     left: 4,
     right: 4,
     bottom: 3,
-    borderRadius: 14,
+    borderRadius: RADIUS.sharp,
     borderWidth: 1,
     transform: [{ rotate: "3deg" }],
   },
   featuredFrontFrame: {
     flex: 1,
-    borderRadius: 14,
+    borderRadius: RADIUS.sharp,
     borderWidth: 2,
     overflow: "hidden",
     transform: [{ rotate: "-1.5deg" }],
@@ -352,7 +353,7 @@ const styles = StyleSheet.create({
     right: 8,
     width: 28,
     height: 28,
-    borderRadius: 14,
+    borderRadius: RADIUS.pill,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",

@@ -260,3 +260,111 @@ export async function analyzeItem(
     signal?.removeEventListener("abort", handleExternalAbort);
   }
 }
+
+export type PhotoQualityIssue = "dark" | "blurry";
+
+export type PhotoQualityResult = {
+  ok: boolean;
+  issues: PhotoQualityIssue[];
+  brightness: number;
+  sharpness: number;
+};
+
+/**
+ * Fast brightness/sharpness check via /check-photo before running background removal.
+ * Returns null silently on missing auth, network errors, timeouts, or non-2xx responses.
+ */
+export async function checkPhotoQuality(
+  imageUri: string,
+  signal?: AbortSignal
+): Promise<PhotoQualityResult | null> {
+  const rawBaseUrl = process.env.EXPO_PUBLIC_AI_SERVICE_URL?.trim();
+  if (!rawBaseUrl || rawBaseUrl.includes("your-local-ip")) {
+    return null;
+  }
+  const baseUrl = rawBaseUrl.replace(/\/+$/, "");
+  const endpoint = `${baseUrl}/check-photo`;
+
+  const controller = new AbortController();
+  const handleExternalAbort = () => controller.abort();
+  let timeoutId: ReturnType<typeof setTimeout> | null = null;
+
+  try {
+    const {
+      data: { session },
+      error: sessionError,
+    } = await supabase.auth.getSession();
+    const accessToken = session?.access_token?.trim();
+    if (sessionError || !accessToken) {
+      return null;
+    }
+
+    if (signal?.aborted) {
+      return null;
+    }
+
+    const resizedUri = await resizeImageToJpeg(imageUri);
+    const formData = new FormData();
+    if (Platform.OS === "web") {
+      const fileRes = await fetch(resizedUri);
+      const blob = await fileRes.blob();
+      formData.append("file", blob, "photo.jpg");
+    } else {
+      formData.append("file", new File(resizedUri), "photo.jpg");
+    }
+
+    if (signal) {
+      if (signal.aborted) {
+        return null;
+      }
+      signal.addEventListener("abort", handleExternalAbort);
+    }
+
+    timeoutId = setTimeout(() => controller.abort(), 10_000);
+
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: formData,
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      return null;
+    }
+
+    const payload = (await response.json()) as {
+      ok?: unknown;
+      issues?: unknown;
+      brightness?: unknown;
+      sharpness?: unknown;
+    };
+
+    const issues: PhotoQualityIssue[] = Array.isArray(payload.issues)
+      ? payload.issues.filter(
+          (entry): entry is PhotoQualityIssue =>
+            entry === "dark" || entry === "blurry"
+        )
+      : [];
+    const ok = typeof payload.ok === "boolean" ? payload.ok : issues.length === 0;
+    const brightness =
+      typeof payload.brightness === "number" && Number.isFinite(payload.brightness)
+        ? payload.brightness
+        : 0;
+    const sharpness =
+      typeof payload.sharpness === "number" && Number.isFinite(payload.sharpness)
+        ? payload.sharpness
+        : 0;
+
+    return { ok, issues, brightness, sharpness };
+  } catch {
+    return null;
+  } finally {
+    if (timeoutId !== null) {
+      clearTimeout(timeoutId);
+    }
+    signal?.removeEventListener("abort", handleExternalAbort);
+  }
+}

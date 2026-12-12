@@ -30,6 +30,7 @@ import {
   useDelayedLoading,
 } from "@/components/Skeleton";
 import { TabbedPager, type TabItem } from "@/components/TabbedPager";
+import { RADIUS } from "@/constants/radius";
 import type { Outfit } from "@/constants/wardrobe";
 import { useOutfits } from "@/outfits/OutfitsProvider";
 import { useTabBarSpace } from "@/theme/layout";
@@ -613,7 +614,7 @@ const styles = StyleSheet.create({
   },
   summaryPill: {
     alignSelf: "center",
-    borderRadius: 999,
+    borderRadius: RADIUS.sharp,
     paddingHorizontal: 14,
     paddingVertical: 5,
     maxWidth: "100%",
@@ -653,7 +654,7 @@ const styles = StyleSheet.create({
   iconCircle: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: RADIUS.pill,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
@@ -663,7 +664,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 8,
     borderWidth: 1,
-    borderRadius: 14,
+    borderRadius: RADIUS.sharp,
     paddingHorizontal: 12,
     height: 44,
   },
@@ -676,7 +677,7 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
   aiBanner: {
-    borderRadius: 22,
+    borderRadius: RADIUS.sharp,
     borderWidth: 1,
     padding: 18,
     flexDirection: "row",
@@ -711,7 +712,7 @@ const styles = StyleSheet.create({
     gap: 5,
     marginTop: 10,
     backgroundColor: "#FBF8F1",
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     paddingHorizontal: 14,
     paddingVertical: 8,
   },
@@ -731,7 +732,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     width: 64,
     height: 70,
-    borderRadius: 16,
+    borderRadius: RADIUS.sharp,
     borderWidth: 1.5,
     borderColor: "rgba(251, 248, 241, 0.28)",
     backgroundColor: "rgba(255, 255, 255, 0.08)",
@@ -742,7 +743,7 @@ const styles = StyleSheet.create({
   aiArtCardFront: {
     width: 68,
     height: 74,
-    borderRadius: 16,
+    borderRadius: RADIUS.sharp,
     borderWidth: 1.5,
     borderColor: "rgba(251, 248, 241, 0.45)",
     backgroundColor: "rgba(255, 255, 255, 0.14)",
@@ -756,7 +757,7 @@ const styles = StyleSheet.create({
     right: -6,
     width: 24,
     height: 24,
-    borderRadius: 12,
+    borderRadius: RADIUS.pill,
     backgroundColor: "rgba(26, 15, 51, 0.55)",
     alignItems: "center",
     justifyContent: "center",
@@ -777,7 +778,7 @@ const styles = StyleSheet.create({
     fontWeight: "800",
   },
   countBadge: {
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     paddingHorizontal: 8,
     paddingVertical: 2,
   },
@@ -810,7 +811,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
     paddingHorizontal: 18,
     paddingVertical: 10,
-    borderRadius: 12,
+    borderRadius: RADIUS.pill,
   },
   retryText: { fontSize: 14, fontWeight: "700" },
   pressed: { opacity: 0.85 },

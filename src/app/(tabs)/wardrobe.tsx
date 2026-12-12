@@ -27,6 +27,7 @@ import {
   useDelayedLoading,
 } from "@/components/Skeleton";
 import type { ClosetRailCategory } from "@/constants/closetRail";
+import { RADIUS } from "@/constants/radius";
 import { formatCategoryLabel, type WardrobeItem } from "@/constants/wardrobe";
 import { useTabBarSpace } from "@/theme/layout";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -166,7 +167,7 @@ function WardrobeContent() {
             <Skeleton
               width={58}
               height={12}
-              borderRadius={5}
+              borderRadius={RADIUS.sharp}
               style={styles.countSkeleton}
             />
             {[0, 1, 2].map((rowIndex) => (
@@ -322,7 +323,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 8,
     borderWidth: 1,
-    borderRadius: 14,
+    borderRadius: RADIUS.sharp,
     paddingHorizontal: 12,
     height: 46,
   },
@@ -350,7 +351,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
     paddingHorizontal: 18,
     paddingVertical: 10,
-    borderRadius: 12,
+    borderRadius: RADIUS.pill,
   },
   retryText: { fontSize: 14, fontWeight: "700" },
 });

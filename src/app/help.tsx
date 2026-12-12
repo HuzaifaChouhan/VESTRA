@@ -22,6 +22,7 @@ import {
   SUPPORT_EMAIL,
   TERMS_URL,
 } from "@/constants/legal";
+import { RADIUS } from "@/constants/radius";
 import { useTheme } from "@/theme/ThemeProvider";
 
 type FaqEntry = {
@@ -390,7 +391,7 @@ const styles = StyleSheet.create({
   content: { padding: 20, gap: 20 },
   section: { gap: 8 },
   sectionLabel: { fontSize: 13 },
-  card: { borderWidth: 1, borderRadius: 16, overflow: "hidden" },
+  card: { borderWidth: 1, borderRadius: RADIUS.sharp, overflow: "hidden" },
   faqHeader: {
     flexDirection: "row",
     alignItems: "center",

@@ -26,6 +26,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAuth } from "@/auth/AuthProvider";
 import { FadeInUp } from "@/components/FadeInUp";
+import { RADIUS } from "@/constants/radius";
 import { useTheme } from "@/theme/ThemeProvider";
 
 WebBrowser.maybeCompleteAuthSession();
@@ -636,12 +637,12 @@ const styles = StyleSheet.create({
   brandDot: {
     width: 7,
     height: 7,
-    borderRadius: 3.5,
+    borderRadius: RADIUS.pill,
   },
   segmentedWrap: {
     flexDirection: "row",
     alignItems: "center",
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     borderWidth: 1,
     padding: 4,
     position: "relative",
@@ -651,7 +652,7 @@ const styles = StyleSheet.create({
     left: 4,
     top: 4,
     bottom: 4,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     borderWidth: 1,
   },
   segmentBtn: {
@@ -688,14 +689,14 @@ const styles = StyleSheet.create({
   },
   input: {
     height: 54,
-    borderRadius: 14,
+    borderRadius: RADIUS.sharp,
     borderWidth: 1,
     paddingHorizontal: 16,
     fontSize: 15.5,
   },
   passwordWrap: {
     height: 54,
-    borderRadius: 14,
+    borderRadius: RADIUS.sharp,
     borderWidth: 1,
     paddingHorizontal: 16,
     flexDirection: "row",
@@ -715,7 +716,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 8,
     borderWidth: 1,
-    borderRadius: 14,
+    borderRadius: RADIUS.sharp,
     paddingHorizontal: 12,
     paddingVertical: 11,
   },
@@ -727,7 +728,7 @@ const styles = StyleSheet.create({
   },
   noticeBox: {
     borderWidth: 1,
-    borderRadius: 14,
+    borderRadius: RADIUS.sharp,
     padding: 12,
   },
   noticeText: {
@@ -737,7 +738,7 @@ const styles = StyleSheet.create({
   },
   primaryButton: {
     height: 54,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     alignItems: "center",
     justifyContent: "center",
     marginTop: 6,
@@ -762,7 +763,7 @@ const styles = StyleSheet.create({
   },
   googleButton: {
     height: 52,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
     borderWidth: 1,
     flexDirection: "row",
     alignItems: "center",

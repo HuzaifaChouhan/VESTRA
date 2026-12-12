@@ -14,6 +14,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { FadeInUp } from "@/components/FadeInUp";
+import { RADIUS } from "@/constants/radius";
 import { usePersistedState } from "@/storage/usePersistedState";
 import { useTheme } from "@/theme/ThemeProvider";
 
@@ -412,7 +413,7 @@ const styles = StyleSheet.create({
   content: { padding: 20, gap: 20 },
   section: { gap: 8 },
   sectionLabel: { fontSize: 13 },
-  card: { borderWidth: 1, borderRadius: 16, overflow: "hidden" },
+  card: { borderWidth: 1, borderRadius: RADIUS.sharp, overflow: "hidden" },
   row: {
     flexDirection: "row",
     alignItems: "center",
@@ -429,7 +430,7 @@ const styles = StyleSheet.create({
   quietChips: { flexDirection: "row", alignItems: "center", gap: 6 },
   timeChip: {
     borderWidth: 1,
-    borderRadius: 10,
+    borderRadius: RADIUS.pill,
     paddingHorizontal: 10,
     paddingVertical: 6,
   },
@@ -443,7 +444,7 @@ const styles = StyleSheet.create({
   },
   modalCard: {
     borderWidth: 1,
-    borderRadius: 20,
+    borderRadius: RADIUS.sharp,
     padding: 20,
     gap: 16,
   },
@@ -458,7 +459,7 @@ const styles = StyleSheet.create({
   stepButton: {
     width: 42,
     height: 42,
-    borderRadius: 12,
+    borderRadius: RADIUS.pill,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
@@ -466,7 +467,7 @@ const styles = StyleSheet.create({
   webTimeText: { fontSize: 22, fontWeight: "700", minWidth: 104, textAlign: "center" },
   doneButton: {
     height: 46,
-    borderRadius: 12,
+    borderRadius: RADIUS.pill,
     alignItems: "center",
     justifyContent: "center",
   },

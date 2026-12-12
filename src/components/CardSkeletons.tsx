@@ -1,6 +1,7 @@
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { RADIUS } from "@/constants/radius";
 import { useTheme } from "@/theme/ThemeProvider";
 import { Skeleton } from "./Skeleton";
 
@@ -19,10 +20,10 @@ export function ItemCardSkeleton({ width }: { width?: number | `${number}%` }) {
         },
       ]}
     >
-      <Skeleton height={140} width="100%" borderRadius={0} />
+      <Skeleton height={140} width="100%" borderRadius={RADIUS.sharp} />
       <View style={styles.info}>
-        <Skeleton width="76%" height={15} borderRadius={6} />
-        <Skeleton width="48%" height={12} borderRadius={5} />
+        <Skeleton width="76%" height={15} borderRadius={RADIUS.sharp} />
+        <Skeleton width="48%" height={12} borderRadius={RADIUS.sharp} />
       </View>
     </View>
   );
@@ -56,26 +57,28 @@ export function OutfitCardSkeleton({
         style={featured ? styles.outfitCollageFeatured : styles.outfitCollage}
       >
         <View style={styles.outfitLargeTile}>
-          <Skeleton width="100%" height="100%" borderRadius={0} />
+          <Skeleton width="100%" height="100%" borderRadius={RADIUS.sharp} />
         </View>
         <View style={styles.outfitSmallColumn}>
           <View style={styles.outfitSmallTop}>
-            <Skeleton width="100%" height="100%" borderRadius={0} />
+            <Skeleton width="100%" height="100%" borderRadius={RADIUS.sharp} />
           </View>
           <View style={styles.outfitSmallBottomRow}>
             <View style={styles.outfitSmallQuarter}>
-              <Skeleton width="100%" height="100%" borderRadius={0} />
+              <Skeleton width="100%" height="100%" borderRadius={RADIUS.sharp} />
             </View>
             <View style={styles.outfitSmallQuarter}>
-              <Skeleton width="100%" height="100%" borderRadius={0} />
+              <Skeleton width="100%" height="100%" borderRadius={RADIUS.sharp} />
             </View>
           </View>
         </View>
       </View>
       <View style={styles.info}>
-        <Skeleton width="72%" height={15} borderRadius={6} />
-        <Skeleton width="54%" height={12} borderRadius={5} />
-        {featured ? <Skeleton width="42%" height={11} borderRadius={5} /> : null}
+        <Skeleton width="72%" height={15} borderRadius={RADIUS.sharp} />
+        <Skeleton width="54%" height={12} borderRadius={RADIUS.sharp} />
+        {featured ? (
+          <Skeleton width="42%" height={11} borderRadius={RADIUS.sharp} />
+        ) : null}
       </View>
     </View>
   );
@@ -94,8 +97,8 @@ export function SectionHeaderSkeleton({
         { paddingHorizontal: horizontalPadding },
       ]}
     >
-      <Skeleton width={132} height={18} borderRadius={6} />
-      <Skeleton width={46} height={14} borderRadius={6} />
+      <Skeleton width={132} height={18} borderRadius={RADIUS.sharp} />
+      <Skeleton width={46} height={14} borderRadius={RADIUS.sharp} />
     </View>
   );
 }
@@ -112,17 +115,17 @@ export function AiOutfitBannerSkeleton() {
       ]}
     >
       <View style={styles.aiBannerTextCol}>
-        <Skeleton width={76} height={12} borderRadius={5} />
-        <Skeleton width="78%" height={20} borderRadius={7} />
-        <Skeleton width="90%" height={12} borderRadius={5} />
+        <Skeleton width={76} height={12} borderRadius={RADIUS.sharp} />
+        <Skeleton width="78%" height={20} borderRadius={RADIUS.sharp} />
+        <Skeleton width="90%" height={12} borderRadius={RADIUS.sharp} />
         <Skeleton
           width={126}
           height={34}
-          borderRadius={17}
+          borderRadius={RADIUS.pill}
           style={styles.heroFitButton}
         />
       </View>
-      <Skeleton width={84} height={84} borderRadius={18} />
+      <Skeleton width={84} height={84} borderRadius={RADIUS.sharp} />
     </View>
   );
 }
@@ -139,26 +142,26 @@ export function HeroFitSkeleton() {
       ]}
     >
       <View style={styles.heroFitTopRow}>
-        <Skeleton width={104} height={22} borderRadius={11} />
-        <Skeleton width={76} height={22} borderRadius={11} />
+        <Skeleton width={104} height={22} borderRadius={RADIUS.pill} />
+        <Skeleton width={76} height={22} borderRadius={RADIUS.pill} />
       </View>
       <View style={styles.heroFitBody}>
         <View style={styles.heroFitTextCol}>
-          <Skeleton width="86%" height={22} borderRadius={7} />
-          <Skeleton width="62%" height={13} borderRadius={5} />
+          <Skeleton width="86%" height={22} borderRadius={RADIUS.sharp} />
+          <Skeleton width="62%" height={13} borderRadius={RADIUS.sharp} />
           <Skeleton
             width={116}
             height={36}
-            borderRadius={18}
+            borderRadius={RADIUS.pill}
             style={styles.heroFitButton}
           />
         </View>
         <View style={styles.heroFitCollage}>
-          <Skeleton width={68} height={96} borderRadius={14} />
+          <Skeleton width={68} height={96} borderRadius={RADIUS.sharp} />
           <Skeleton
             width={68}
             height={96}
-            borderRadius={14}
+            borderRadius={RADIUS.sharp}
             style={styles.heroFitCollageOffset}
           />
         </View>
@@ -181,7 +184,7 @@ export function ItemDetailSkeleton() {
       <Skeleton
         width="100%"
         height={heroHeight}
-        borderRadius={0}
+        borderRadius={RADIUS.sharp}
         style={styles.detailHero}
       />
 
@@ -200,16 +203,16 @@ export function ItemDetailSkeleton() {
         />
         <View style={styles.detailTitleRow}>
           <View style={styles.detailTitleCol}>
-            <Skeleton width="72%" height={24} borderRadius={8} />
-            <Skeleton width="44%" height={14} borderRadius={6} />
+            <Skeleton width="72%" height={24} borderRadius={RADIUS.sharp} />
+            <Skeleton width="44%" height={14} borderRadius={RADIUS.sharp} />
           </View>
-          <Skeleton width={76} height={32} borderRadius={16} />
+          <Skeleton width={76} height={32} borderRadius={RADIUS.pill} />
         </View>
 
         <View style={styles.chipRow}>
-          <Skeleton width={74} height={28} borderRadius={14} />
-          <Skeleton width={88} height={28} borderRadius={14} />
-          <Skeleton width={68} height={28} borderRadius={14} />
+          <Skeleton width={74} height={28} borderRadius={RADIUS.pill} />
+          <Skeleton width={88} height={28} borderRadius={RADIUS.pill} />
+          <Skeleton width={68} height={28} borderRadius={RADIUS.pill} />
         </View>
 
         <View
@@ -218,14 +221,14 @@ export function ItemDetailSkeleton() {
             { backgroundColor: colors.background, borderColor: colors.border },
           ]}
         >
-          <Skeleton width={96} height={14} borderRadius={6} />
-          <Skeleton width="60%" height={18} borderRadius={6} />
+          <Skeleton width={96} height={14} borderRadius={RADIUS.sharp} />
+          <Skeleton width="60%" height={18} borderRadius={RADIUS.sharp} />
         </View>
 
         <View style={styles.notesGroup}>
-          <Skeleton width={64} height={13} borderRadius={5} />
-          <Skeleton width="100%" height={14} borderRadius={6} />
-          <Skeleton width="82%" height={14} borderRadius={6} />
+          <Skeleton width={64} height={13} borderRadius={RADIUS.sharp} />
+          <Skeleton width="100%" height={14} borderRadius={RADIUS.sharp} />
+          <Skeleton width="82%" height={14} borderRadius={RADIUS.sharp} />
         </View>
       </View>
 
@@ -239,8 +242,8 @@ export function ItemDetailSkeleton() {
           },
         ]}
       >
-        <Skeleton width="48%" height={48} borderRadius={14} />
-        <Skeleton width="48%" height={48} borderRadius={14} />
+        <Skeleton width="48%" height={48} borderRadius={RADIUS.pill} />
+        <Skeleton width="48%" height={48} borderRadius={RADIUS.pill} />
       </View>
     </View>
   );
@@ -262,20 +265,20 @@ export function OutfitDetailSkeleton() {
         },
       ]}
     >
-      <Skeleton width="100%" height={220} borderRadius={24} />
+      <Skeleton width="100%" height={220} borderRadius={RADIUS.sharp} />
 
       <View style={styles.outfitDetailHeader}>
-        <Skeleton width="64%" height={26} borderRadius={8} />
-        <Skeleton width={90} height={26} borderRadius={13} />
+        <Skeleton width="64%" height={26} borderRadius={RADIUS.sharp} />
+        <Skeleton width={90} height={26} borderRadius={RADIUS.pill} />
       </View>
 
       <View style={styles.notesGroup}>
-        <Skeleton width="92%" height={14} borderRadius={6} />
-        <Skeleton width="68%" height={14} borderRadius={6} />
+        <Skeleton width="92%" height={14} borderRadius={RADIUS.sharp} />
+        <Skeleton width="68%" height={14} borderRadius={RADIUS.sharp} />
       </View>
 
       <View style={styles.piecesSection}>
-        <Skeleton width={110} height={16} borderRadius={6} />
+        <Skeleton width={110} height={16} borderRadius={RADIUS.sharp} />
         {[0, 1, 2].map((index) => (
           <View
             key={index}
@@ -284,18 +287,18 @@ export function OutfitDetailSkeleton() {
               { backgroundColor: colors.surface, borderColor: colors.border },
             ]}
           >
-            <Skeleton width={52} height={52} borderRadius={12} />
+            <Skeleton width={52} height={52} borderRadius={RADIUS.sharp} />
             <View style={styles.pieceMeta}>
-              <Skeleton width="62%" height={15} borderRadius={6} />
-              <Skeleton width="38%" height={12} borderRadius={5} />
+              <Skeleton width="62%" height={15} borderRadius={RADIUS.sharp} />
+              <Skeleton width="38%" height={12} borderRadius={RADIUS.sharp} />
             </View>
           </View>
         ))}
       </View>
 
       <View style={styles.outfitDetailActions}>
-        <Skeleton width="48%" height={48} borderRadius={14} />
-        <Skeleton width="48%" height={48} borderRadius={14} />
+        <Skeleton width="48%" height={48} borderRadius={RADIUS.pill} />
+        <Skeleton width="48%" height={48} borderRadius={RADIUS.pill} />
       </View>
     </View>
   );
@@ -303,7 +306,7 @@ export function OutfitDetailSkeleton() {
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 18,
+    borderRadius: RADIUS.sharp,
     borderWidth: 1,
     overflow: "hidden",
   },
@@ -357,8 +360,8 @@ const styles = StyleSheet.create({
   },
   detailSheet: {
     flex: 1,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
+    borderTopLeftRadius: RADIUS.sharp,
+    borderTopRightRadius: RADIUS.sharp,
     paddingHorizontal: 20,
     paddingTop: 12,
     gap: 20,
@@ -367,7 +370,7 @@ const styles = StyleSheet.create({
     alignSelf: "center",
     width: 36,
     height: 4,
-    borderRadius: 2,
+    borderRadius: RADIUS.pill,
   },
   detailTitleRow: {
     flexDirection: "row",
@@ -384,7 +387,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   statCard: {
-    borderRadius: 16,
+    borderRadius: RADIUS.sharp,
     borderWidth: 1,
     padding: 16,
     gap: 10,
@@ -422,7 +425,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 12,
     padding: 10,
-    borderRadius: 16,
+    borderRadius: RADIUS.sharp,
     borderWidth: 1,
   },
   pieceMeta: {
@@ -436,7 +439,7 @@ const styles = StyleSheet.create({
   },
   heroFitCard: {
     marginHorizontal: 16,
-    borderRadius: 24,
+    borderRadius: RADIUS.sharp,
     borderWidth: 1,
     padding: 18,
     gap: 14,
@@ -469,7 +472,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   aiBannerCard: {
-    borderRadius: 22,
+    borderRadius: RADIUS.sharp,
     borderWidth: 1,
     padding: 18,
     flexDirection: "row",

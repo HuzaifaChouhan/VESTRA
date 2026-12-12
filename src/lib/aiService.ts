@@ -38,14 +38,29 @@ async function resizeImageToJpeg(imageUri: string): Promise<string> {
   return resized.uri;
 }
 
+export type CutOffSide = "top" | "bottom" | "left" | "right";
+
+export type CutoutResult = {
+  uri: string;
+  cutOff: boolean;
+  cutOffSides: CutOffSide[];
+};
+
+const VALID_CUTOFF_SIDES = new Set<CutOffSide>([
+  "top",
+  "bottom",
+  "left",
+  "right",
+]);
+
 /**
  * Downscale a local photo to at most 1280px (JPEG 0.85), send it to the AI
- * background-removal service, and return a local URI for the cutout PNG.
+ * background-removal service, and return the cutout PNG URI and cut-off metadata.
  */
 export async function removeBackground(
   imageUri: string,
   signal?: AbortSignal
-): Promise<string> {
+): Promise<CutoutResult> {
   const path = "/remove-background";
   const rawBaseUrl = process.env.EXPO_PUBLIC_AI_SERVICE_URL?.trim();
   const baseUrl = rawBaseUrl ? rawBaseUrl.replace(/\/+$/, "") : "";
@@ -140,7 +155,18 @@ export async function removeBackground(
     }
 
     cutoutUriRegistry.add(localUri);
-    return localUri;
+
+    const cutOffHeader = response.headers.get("X-Cut-Off")?.trim().toLowerCase();
+    const rawSides = response.headers.get("X-Cut-Off-Sides") ?? "";
+    const cutOffSides = rawSides
+      .split(",")
+      .map((s) => s.trim().toLowerCase())
+      .filter((s): s is CutOffSide =>
+        VALID_CUTOFF_SIDES.has(s as CutOffSide)
+      );
+    const cutOff = cutOffHeader === "true" || cutOffSides.length > 0;
+
+    return { uri: localUri, cutOff, cutOffSides };
   } catch (err) {
     if (signal?.aborted && !didTimeout) {
       throw err instanceof Error ? err : new Error("Request aborted.");

@@ -52,6 +52,7 @@ import {
   analyzeItem,
   checkPhotoQuality,
   removeBackground,
+  type CutOffSide,
   type PhotoQualityIssue,
 } from "@/lib/aiService";
 import { RADIUS } from "@/constants/radius";
@@ -109,10 +110,18 @@ export function ItemForm({
   const [useOriginalPhoto, setUseOriginalPhoto] = useState(false);
   const [isRemovingBg, setIsRemovingBg] = useState(false);
   const [isCheckingPhoto, setIsCheckingPhoto] = useState(false);
-  const [photoWarning, setPhotoWarning] = useState<{
-    uri: string;
-    issues: PhotoQualityIssue[];
-  } | null>(null);
+  const [photoWarning, setPhotoWarning] = useState<
+    | {
+        kind: "quality";
+        uri: string;
+        issues: PhotoQualityIssue[];
+      }
+    | {
+        kind: "cutoff";
+        sides: CutOffSide[];
+      }
+    | null
+  >(null);
   const [overlayVisible, setOverlayVisible] = useState(false);
   const [showSkipButton, setShowSkipButton] = useState(false);
   const [bgStatusMessage, setBgStatusMessage] = useState("");
@@ -332,11 +341,14 @@ export function ItemForm({
 
     let imageForColorAnalysis = pickedUri;
     try {
-      const resultUri = await removeBackground(pickedUri, controller.signal);
+      const cutout = await removeBackground(pickedUri, controller.signal);
       if (!isMountedRef.current || requestId !== removalSeqRef.current) return;
-      setCutoutImageUri(resultUri);
+      setCutoutImageUri(cutout.uri);
       setUseOriginalPhoto(false);
-      imageForColorAnalysis = resultUri;
+      imageForColorAnalysis = cutout.uri;
+      if (cutout.cutOff) {
+        setPhotoWarning({ kind: "cutoff", sides: cutout.cutOffSides });
+      }
     } catch (err) {
       if (
         !isMountedRef.current ||
@@ -390,7 +402,11 @@ export function ItemForm({
     }
 
     if (checkResult && !checkResult.ok && checkResult.issues.length > 0) {
-      setPhotoWarning({ uri: pickedUri, issues: checkResult.issues });
+      setPhotoWarning({
+        kind: "quality",
+        uri: pickedUri,
+        issues: checkResult.issues,
+      });
       return;
     }
 
@@ -406,10 +422,10 @@ export function ItemForm({
     }
   }
 
-  function handleUseWarningPhotoAnyway() {
+  function handleContinueFromWarning() {
     const pending = photoWarning;
     setPhotoWarning(null);
-    if (pending) {
+    if (pending?.kind === "quality") {
       void processPhotoBackground(pending.uri);
     }
   }
@@ -1152,14 +1168,14 @@ export function ItemForm({
         </GestureHandlerRootView>
       </Modal>
 
-      {/* Photo quality warning dialog */}
+      {/* Photo quality & cut-off warning dialog */}
       <Modal
         transparent
-        visible={Boolean(photoWarning)}
+        visible={Boolean(photoWarning) && !overlayVisible}
         animationType="fade"
         statusBarTranslucent
         navigationBarTranslucent
-        onRequestClose={handleUseWarningPhotoAnyway}
+        onRequestClose={handleContinueFromWarning}
       >
         <View style={styles.pickerBackdrop}>
           <View
@@ -1169,19 +1185,29 @@ export function ItemForm({
             ]}
           >
             <Text style={[styles.pickerTitle, { color: colors.text }]}>
-              This photo may not work well
+              {photoWarning?.kind === "cutoff"
+                ? "Part of the item may be cut off"
+                : "This photo may not work well"}
             </Text>
 
             <View style={styles.warningMessages}>
-              {photoWarning?.issues.includes("dark") && (
+              {photoWarning?.kind === "cutoff" ? (
                 <Text style={[styles.warningLine, { color: colors.textMuted }]}>
-                  It looks too dark. Try brighter, even light.
+                  Try a photo where the whole item is inside the frame, with some space around it.
                 </Text>
-              )}
-              {photoWarning?.issues.includes("blurry") && (
-                <Text style={[styles.warningLine, { color: colors.textMuted }]}>
-                  It looks blurry. Hold the phone steady and tap to focus.
-                </Text>
+              ) : (
+                <>
+                  {photoWarning?.issues.includes("dark") && (
+                    <Text style={[styles.warningLine, { color: colors.textMuted }]}>
+                      It looks too dark. Try brighter, even light.
+                    </Text>
+                  )}
+                  {photoWarning?.issues.includes("blurry") && (
+                    <Text style={[styles.warningLine, { color: colors.textMuted }]}>
+                      It looks blurry. Hold the phone steady and tap to focus.
+                    </Text>
+                  )}
+                </>
               )}
             </View>
 
@@ -1203,7 +1229,7 @@ export function ItemForm({
                 </Text>
               </Pressable>
               <Pressable
-                onPress={handleUseWarningPhotoAnyway}
+                onPress={handleContinueFromWarning}
                 accessibilityRole="button"
                 style={({ pressed }) => [
                   styles.pickerActionBtn,
@@ -1215,7 +1241,7 @@ export function ItemForm({
                 ]}
               >
                 <Text style={[styles.pickerApplyText, { color: colors.onPrimary }]}>
-                  Use anyway
+                  {photoWarning?.kind === "cutoff" ? "Keep it" : "Use anyway"}
                 </Text>
               </Pressable>
             </View>

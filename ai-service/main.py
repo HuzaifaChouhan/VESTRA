@@ -73,6 +73,9 @@ MIN_BLOB_RATIO = 0.03
 EDGE_BLUR_RADIUS = 1
 ALPHA_BBOX_THRESHOLD = 10
 COMBINED_FALLBACK_MIN_RATIO = 0.15
+CUTOFF_BORDER_STRIP_RATIO = 0.015
+CUTOFF_EDGE_COVERAGE_THRESHOLD = 0.15
+CUTOFF_MIN_OVERALL_COVERAGE = 0.01
 MASK_MORPH_KERNEL = np.ones((3, 3), dtype=np.uint8)
 
 ALLOWED_CONTENT_TYPES = {
@@ -348,7 +351,7 @@ app.add_middleware(
     allow_origins=["*"],
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["X-Cutout-Mode", "X-Cutouts-Remaining"],
+    expose_headers=["X-Cutout-Mode", "X-Cutouts-Remaining", "X-Cut-Off", "X-Cut-Off-Sides"],
 )
 
 
@@ -659,13 +662,39 @@ async def _read_validated_upload(file: UploadFile) -> bytes:
     return raw_bytes
 
 
+def _detect_cutoff_sides(alpha_img: Image.Image) -> list[str]:
+    """Check whether foreground pixels cover >15% of a ~1.5% border strip on any side."""
+    alpha_arr = np.asarray(alpha_img, dtype=np.uint8)
+    h, w = alpha_arr.shape[:2]
+    if h == 0 or w == 0:
+        return []
+
+    foreground = alpha_arr >= ALPHA_CUTOFF
+    if float(np.mean(foreground)) < CUTOFF_MIN_OVERALL_COVERAGE:
+        return []
+
+    strip_h = max(1, int(round(h * CUTOFF_BORDER_STRIP_RATIO)))
+    strip_w = max(1, int(round(w * CUTOFF_BORDER_STRIP_RATIO)))
+
+    sides: list[str] = []
+    if float(np.mean(foreground[:strip_h, :])) > CUTOFF_EDGE_COVERAGE_THRESHOLD:
+        sides.append("top")
+    if float(np.mean(foreground[h - strip_h :, :])) > CUTOFF_EDGE_COVERAGE_THRESHOLD:
+        sides.append("bottom")
+    if float(np.mean(foreground[:, :strip_w])) > CUTOFF_EDGE_COVERAGE_THRESHOLD:
+        sides.append("left")
+    if float(np.mean(foreground[:, w - strip_w :])) > CUTOFF_EDGE_COVERAGE_THRESHOLD:
+        sides.append("right")
+    return sides
+
+
 def _process_image_sync(
     raw_bytes: bytes,
     isnet_session: object,
     cloth_session: object,
     trim: bool,
     mode: CutoutMode,
-) -> tuple[bytes, CutoutMode]:
+) -> tuple[bytes, CutoutMode, list[str]]:
     oriented = None
     prepared = None
     isnet_mask = None
@@ -759,6 +788,8 @@ def _process_image_sync(
         source_alpha = None
         cleaned_mask = None
 
+        cutoff_sides = _detect_cutoff_sides(final_alpha)
+
         result.putalpha(final_alpha)
         final_alpha.close()
         final_alpha = None
@@ -772,7 +803,7 @@ def _process_image_sync(
 
         output_buffer = BytesIO()
         result.save(output_buffer, format="PNG")
-        return output_buffer.getvalue(), used_mode
+        return output_buffer.getvalue(), used_mode, cutoff_sides
     finally:
         for img in (
             oriented,
@@ -859,7 +890,7 @@ async def remove_background(
         )
 
     try:
-        png_bytes, used_mode = await run_in_threadpool(
+        png_bytes, used_mode, cutoff_sides = await run_in_threadpool(
             _process_image_sync,
             raw_bytes,
             isnet_session,
@@ -888,6 +919,8 @@ async def remove_background(
         headers={
             "X-Cutout-Mode": used_mode,
             "X-Cutouts-Remaining": str(remaining),
+            "X-Cut-Off": "true" if cutoff_sides else "false",
+            "X-Cut-Off-Sides": ",".join(cutoff_sides),
         },
     )
 

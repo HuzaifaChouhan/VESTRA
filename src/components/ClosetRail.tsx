@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
 import {
-  Image,
   StyleSheet,
   Text,
   View,
@@ -31,7 +30,8 @@ import Animated, {
 
 import {
   CLOSET_RAIL_CATEGORIES,
-  CLOSET_RAIL_IMAGES,
+  getClosetRailImage,
+  getClosetRailImageTransform,
   getClosetRailLabel,
   type ClosetRailCategory,
 } from "@/constants/closetRail";
@@ -114,6 +114,9 @@ function ClosetRailItem({
   onTapWorklet,
 }: RailItemProps) {
   const { colors, isDark } = useTheme();
+  const { scale: imageScale, offsetYRatio: imageOffsetYRatio } =
+    getClosetRailImageTransform(category);
+  const imageSource = getClosetRailImage(category);
   const pendulumAngle = useSharedValue(0);
 
   // Live lean while dragging (smoothed EMA velocity so there is no jitter)
@@ -250,6 +253,21 @@ function ClosetRailItem({
       width: interpolate(collapse, [0, 1], [146, 32], Extrapolation.CLAMP),
       height: interpolate(collapse, [0, 1], [164, 36], Extrapolation.CLAMP),
       marginTop: interpolate(collapse, [0, 1], [-12, -2], Extrapolation.CLAMP),
+    };
+  });
+
+  const garmentImageStyle = useAnimatedStyle(() => {
+    const boxHeight = interpolate(
+      collapseProgress.value,
+      [0, 1],
+      [164, 36],
+      Extrapolation.CLAMP
+    );
+    return {
+      transform: [
+        { translateY: boxHeight * imageOffsetYRatio },
+        { scale: imageScale },
+      ],
     };
   });
 
@@ -406,9 +424,9 @@ function ClosetRailItem({
         {/* Pendulum wrapper pivoting around the hook */}
         <Animated.View style={[styles.pendulumBody, pendulumStyle]}>
           <Animated.View style={[styles.garmentBox, garmentWrapStyle]}>
-            <Image
-              source={CLOSET_RAIL_IMAGES[category]}
-              style={styles.garmentImage}
+            <Animated.Image
+              source={imageSource}
+              style={[styles.garmentImage, garmentImageStyle]}
               resizeMode="contain"
             />
           </Animated.View>

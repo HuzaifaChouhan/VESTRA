@@ -6,3 +6,4 @@ onnxruntime==1.20.1
 rembg[cpu]==2.0.61
 httpx==0.29.0
 python-dotenv==1.2.4
+google-genai==3.9.0

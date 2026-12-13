@@ -6,6 +6,7 @@ import {
   Alert,
   Keyboard,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -37,6 +38,38 @@ type FieldKey = "name" | "email" | "password";
 const ENABLE_SOCIAL_LOGIN = true;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const TOGGLE_DURATION_MS = 260;
+const RESET_SENT_MESSAGE =
+  "If an account exists for this email, a reset link has been sent.";
+
+function formatPasswordResetError(raw: string): string | null {
+  const lower = raw.toLowerCase();
+  if (
+    lower.includes("rate limit") ||
+    lower.includes("too many") ||
+    lower.includes("429") ||
+    lower.includes("only request this after")
+  ) {
+    return "Too many reset attempts. Please wait a moment and try again.";
+  }
+  if (
+    lower.includes("network") ||
+    lower.includes("failed to fetch") ||
+    lower.includes("timeout") ||
+    lower.includes("unable to resolve") ||
+    lower.includes("connection")
+  ) {
+    return "No connection. Check your internet and try again.";
+  }
+  // Never reveal whether an account exists for the given email.
+  if (
+    lower.includes("not found") ||
+    lower.includes("no user") ||
+    lower.includes("does not exist")
+  ) {
+    return null;
+  }
+  return "Could not send reset link right now. Please try again.";
+}
 
 function formatAuthError(raw: string): string {
   const lower = raw.toLowerCase();
@@ -84,7 +117,14 @@ function formatAuthError(raw: string): string {
 
 export default function AuthScreen() {
   const { colors, isDark } = useTheme();
-  const { signIn, signUp, signInWithGoogle } = useAuth();
+  const {
+    signIn,
+    signUp,
+    signInWithGoogle,
+    sendPasswordResetEmail,
+    authNotice,
+    clearAuthNotice,
+  } = useAuth();
   const insets = useSafeAreaInsets();
 
   const [mode, setMode] = useState<AuthMode>("login");
@@ -101,6 +141,11 @@ export default function AuthScreen() {
   const [notice, setNotice] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [resetEmail, setResetEmail] = useState("");
+  const [resetError, setResetError] = useState("");
+  const [resetSent, setResetSent] = useState(false);
+  const [isSendingReset, setIsSendingReset] = useState(false);
 
   const isBusy = isSubmitting || isGoogleLoading;
 
@@ -110,6 +155,12 @@ export default function AuthScreen() {
 
   const toggleTrackWidth = useSharedValue(0);
   const modeProgress = useSharedValue(0);
+
+  useEffect(() => {
+    if (!authNotice) return;
+    setNotice(authNotice);
+    clearAuthNotice();
+  }, [authNotice, clearAuthNotice]);
 
   useEffect(() => {
     modeProgress.value = withTiming(mode === "login" ? 0 : 1, {
@@ -234,6 +285,57 @@ export default function AuthScreen() {
       Alert.alert("Google sign-in", friendly);
     } finally {
       setIsGoogleLoading(false);
+    }
+  }
+
+  function openForgotPasswordModal() {
+    if (isBusy) return;
+    Keyboard.dismiss();
+    setResetEmail(email.trim());
+    setResetError("");
+    setResetSent(false);
+    setForgotOpen(true);
+  }
+
+  async function handleSendResetLink() {
+    if (isSendingReset) return;
+    const trimmed = resetEmail.trim();
+    if (!trimmed) {
+      setResetError("Enter your email address.");
+      return;
+    }
+    if (!EMAIL_PATTERN.test(trimmed)) {
+      setResetError("Enter a valid email address.");
+      return;
+    }
+
+    setResetError("");
+    setIsSendingReset(true);
+
+    try {
+      const result = await sendPasswordResetEmail(trimmed);
+      if (result.error) {
+        const friendly = formatPasswordResetError(result.error);
+        if (friendly) {
+          setResetError(friendly);
+          return;
+        }
+      }
+      setResetSent(true);
+      setNotice(RESET_SENT_MESSAGE);
+      setFormError("");
+    } catch (err) {
+      const friendly = formatPasswordResetError(
+        err instanceof Error ? err.message : ""
+      );
+      if (friendly) {
+        setResetError(friendly);
+      } else {
+        setResetSent(true);
+        setNotice(RESET_SENT_MESSAGE);
+      }
+    } finally {
+      setIsSendingReset(false);
     }
   }
 
@@ -472,6 +574,19 @@ export default function AuthScreen() {
                   {fieldErrors.password}
                 </Text>
               ) : null}
+              {isLogin ? (
+                <Pressable
+                  onPress={openForgotPasswordModal}
+                  disabled={isBusy}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  style={styles.forgotLinkWrap}
+                >
+                  <Text style={[styles.forgotLinkText, { color: colors.primary }]}>
+                    Forgot password?
+                  </Text>
+                </Pressable>
+              ) : null}
             </View>
 
             {formError !== "" ? (
@@ -610,6 +725,152 @@ export default function AuthScreen() {
           </FadeInUp>
         </ScrollView>
       </TouchableWithoutFeedback>
+
+      <Modal
+        transparent
+        visible={forgotOpen}
+        animationType="fade"
+        statusBarTranslucent
+        navigationBarTranslucent
+        onRequestClose={() => {
+          if (!isSendingReset) setForgotOpen(false);
+        }}
+      >
+        <KeyboardAvoidingView
+          style={styles.resetBackdrop}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => {
+              if (!isSendingReset) setForgotOpen(false);
+            }}
+          />
+          <View
+            style={[
+              styles.resetCard,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            <View style={styles.resetHeaderRow}>
+              <Text style={[styles.resetTitle, { color: colors.text }]}>
+                Reset password
+              </Text>
+              <Pressable
+                onPress={() => {
+                  if (!isSendingReset) setForgotOpen(false);
+                }}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="Close reset password dialog"
+              >
+                <Ionicons name="close" size={20} color={colors.textMuted} />
+              </Pressable>
+            </View>
+
+            <Text style={[styles.resetSubtitle, { color: colors.textMuted }]}>
+              Enter the email you use for Vestra and we&apos;ll send a reset link.
+            </Text>
+
+            <TextInput
+              value={resetEmail}
+              onChangeText={(text) => {
+                setResetEmail(text);
+                if (resetError) setResetError("");
+              }}
+              placeholder="you@example.com"
+              placeholderTextColor={colors.textMuted}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              textContentType="emailAddress"
+              autoComplete="email"
+              returnKeyType="done"
+              onSubmitEditing={() => void handleSendResetLink()}
+              editable={!isSendingReset && !resetSent}
+              style={[
+                styles.input,
+                {
+                  color: colors.text,
+                  backgroundColor: colors.background,
+                  borderColor: resetError ? colors.danger : colors.border,
+                },
+              ]}
+            />
+
+            {resetError !== "" ? (
+              <Text style={[styles.fieldError, { color: colors.danger }]}>
+                {resetError}
+              </Text>
+            ) : null}
+
+            {resetSent ? (
+              <View
+                style={[
+                  styles.noticeBox,
+                  {
+                    backgroundColor: colors.accentSoft,
+                    borderColor: colors.accent,
+                  },
+                ]}
+              >
+                <Text style={[styles.noticeText, { color: colors.accentText }]}>
+                  {RESET_SENT_MESSAGE}
+                </Text>
+              </View>
+            ) : null}
+
+            <View style={styles.resetActionsRow}>
+              <Pressable
+                onPress={() => setForgotOpen(false)}
+                disabled={isSendingReset}
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  styles.resetSecondaryBtn,
+                  {
+                    backgroundColor: colors.surfaceAlt,
+                    borderColor: colors.border,
+                  },
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text style={[styles.resetSecondaryText, { color: colors.text }]}>
+                  {resetSent ? "Done" : "Cancel"}
+                </Text>
+              </Pressable>
+
+              {!resetSent ? (
+                <Pressable
+                  onPress={() => void handleSendResetLink()}
+                  disabled={isSendingReset}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [
+                    styles.resetPrimaryBtn,
+                    { backgroundColor: colors.primary },
+                    (pressed || isSendingReset) && styles.pressed,
+                  ]}
+                >
+                  {isSendingReset ? (
+                    <ActivityIndicator size="small" color={colors.onPrimary} />
+                  ) : (
+                    <Text
+                      style={[
+                        styles.resetPrimaryText,
+                        { color: colors.onPrimary },
+                      ]}
+                    >
+                      Send reset link
+                    </Text>
+                  )}
+                </Pressable>
+              ) : null}
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </KeyboardAvoidingView>
   );
 }
@@ -710,6 +971,70 @@ const styles = StyleSheet.create({
   fieldError: {
     fontSize: 12.5,
     fontWeight: "600",
+  },
+  forgotLinkWrap: {
+    alignSelf: "flex-end",
+    paddingTop: 2,
+  },
+  forgotLinkText: {
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  resetBackdrop: {
+    flex: 1,
+    justifyContent: "center",
+    padding: 20,
+    backgroundColor: "rgba(17, 13, 24, 0.54)",
+  },
+  resetCard: {
+    borderWidth: 1,
+    borderRadius: RADIUS.sharp,
+    padding: 18,
+    gap: 12,
+  },
+  resetHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  resetTitle: {
+    fontSize: 18,
+    fontWeight: "800",
+  },
+  resetSubtitle: {
+    fontSize: 13.5,
+    lineHeight: 19,
+  },
+  resetActionsRow: {
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    gap: 10,
+    marginTop: 4,
+  },
+  resetSecondaryBtn: {
+    borderWidth: 1,
+    borderRadius: RADIUS.pill,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  resetSecondaryText: {
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  resetPrimaryBtn: {
+    borderRadius: RADIUS.pill,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    minWidth: 132,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  resetPrimaryText: {
+    fontSize: 14,
+    fontWeight: "700",
   },
   errorBanner: {
     flexDirection: "row",

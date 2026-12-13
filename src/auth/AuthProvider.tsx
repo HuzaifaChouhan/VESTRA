@@ -1,3 +1,4 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { Session, User } from "@supabase/supabase-js";
 import { makeRedirectUri } from "expo-auth-session";
 import * as Linking from "expo-linking";
@@ -20,19 +21,39 @@ type AuthResult = {
   needsEmailConfirmation?: boolean;
 };
 
+export type PasswordRecoveryState = "none" | "verifying" | "ready" | "expired";
+
 type AuthContextValue = {
   session: Session | null;
   user: User | null;
   isLoading: boolean;
+  recoveryState: PasswordRecoveryState;
+  isPasswordRecovery: boolean;
+  authNotice: string | null;
+  clearAuthNotice: () => void;
   signIn: (email: string, password: string) => Promise<AuthResult>;
   signUp: (email: string, password: string, name?: string) => Promise<AuthResult>;
   signInWithGoogle: () => Promise<AuthResult>;
+  sendPasswordResetEmail: (email: string) => Promise<{ error: string | null }>;
+  updatePassword: (password: string) => Promise<{ error: string | null }>;
+  finishPasswordRecovery: () => void;
+  cancelPasswordRecovery: () => Promise<void>;
+  deleteAccount: () => Promise<{ error: string | null }>;
   signOut: () => Promise<{ error: string | null }>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+const RESET_PASSWORD_REDIRECT_URL = "vestra://reset-password";
+const ITEM_PHOTOS_BUCKET = "item-photos";
+const STORAGE_PAGE_SIZE = 100;
+const CLEARABLE_STORAGE_KEYS = [
+  "vestra.weatherCache.v1",
+  "vestra.photoTutorialSeen.v1",
+  "vestra.notifications",
+] as const;
 const inFlightOAuth = new Map<string, Promise<AuthResult>>();
+const inFlightRecovery = new Map<string, Promise<PasswordRecoveryState>>();
 
 function extractOAuthParams(url: string) {
   try {
@@ -48,6 +69,8 @@ function extractOAuthParams(url: string) {
       code: queryParams.get("code") ?? hashParams.get("code"),
       accessToken: get("access_token"),
       refreshToken: get("refresh_token"),
+      type: get("type"),
+      errorCode: get("error_code"),
       errorDescription: get("error_description") ?? get("error"),
     };
   } catch {
@@ -55,8 +78,25 @@ function extractOAuthParams(url: string) {
       code: null,
       accessToken: null,
       refreshToken: null,
+      type: null,
+      errorCode: null,
       errorDescription: null,
     };
+  }
+}
+
+function isResetPasswordUrl(url: string): boolean {
+  try {
+    const parsed = Linking.parse(url);
+    const path = (parsed.path ?? "").replace(/^\/+/, "").toLowerCase();
+    const host = (parsed.hostname ?? "").toLowerCase();
+    if (path === "reset-password" || host === "reset-password") {
+      return true;
+    }
+    const params = extractOAuthParams(url);
+    return params.type?.toLowerCase() === "recovery";
+  } catch {
+    return url.toLowerCase().includes("reset-password");
   }
 }
 
@@ -67,6 +107,47 @@ function hasOAuthCallbackData(url: string): boolean {
       (params.accessToken && params.refreshToken) ||
       params.errorDescription
   );
+}
+
+function completeRecoveryFromUrl(url: string): Promise<PasswordRecoveryState> {
+  const existing = inFlightRecovery.get(url);
+  if (existing) return existing;
+
+  const task = (async (): Promise<PasswordRecoveryState> => {
+    try {
+      const params = extractOAuthParams(url);
+      if (params.errorDescription || params.errorCode) {
+        return "expired";
+      }
+
+      if (params.code) {
+        const { data, error } = await supabase.auth.exchangeCodeForSession(
+          params.code
+        );
+        return error || !data.session ? "expired" : "ready";
+      }
+
+      if (params.accessToken && params.refreshToken) {
+        const { data, error } = await supabase.auth.setSession({
+          access_token: params.accessToken,
+          refresh_token: params.refreshToken,
+        });
+        return error || !data.session ? "expired" : "ready";
+      }
+
+      if (Platform.OS === "web") {
+        const { data } = await supabase.auth.getSession();
+        return data.session ? "ready" : "expired";
+      }
+
+      return "expired";
+    } catch {
+      return "expired";
+    }
+  })();
+
+  inFlightRecovery.set(url, task);
+  return task;
 }
 
 function completeOAuthFromUrl(url: string): Promise<AuthResult> {
@@ -113,6 +194,9 @@ function completeOAuthFromUrl(url: string): Promise<AuthResult> {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [recoveryState, setRecoveryState] =
+    useState<PasswordRecoveryState>("none");
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isSupabaseConfigured) {
@@ -122,8 +206,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     let mounted = true;
+    let initialCheckDone = false;
 
-    supabase.auth
+    const handleIncomingUrl = (url: string | null): boolean => {
+      if (!mounted || !url) return false;
+
+      if (isResetPasswordUrl(url)) {
+        setRecoveryState("verifying");
+        void completeRecoveryFromUrl(url).then((nextState) => {
+          if (mounted) {
+            setRecoveryState(nextState);
+          }
+        });
+        return true;
+      }
+
+      if (hasOAuthCallbackData(url)) {
+        void completeOAuthFromUrl(url).then((res) => {
+          if (mounted && res.error) {
+            Alert.alert("Google sign-in failed", res.error);
+          }
+        });
+      }
+      return false;
+    };
+
+    const initSessionPromise = supabase.auth
       .getSession()
       .then(({ data }) => {
         if (mounted) {
@@ -132,44 +240,49 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       })
       .catch((err) => {
         console.warn("Failed to restore auth session:", err);
-      })
-      .finally(() => {
-        if (mounted) {
-          setIsLoading(false);
-        }
       });
 
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const initUrlPromise =
+      Platform.OS === "web"
+        ? Promise.resolve().then(() => {
+            if (typeof window !== "undefined") {
+              handleIncomingUrl(window.location.href);
+            }
+          })
+        : Linking.getInitialURL()
+            .then((url) => {
+              handleIncomingUrl(url);
+            })
+            .catch(() => {});
+
+    Promise.all([initSessionPromise, initUrlPromise]).finally(() => {
+      initialCheckDone = true;
       if (mounted) {
-        setSession(nextSession);
         setIsLoading(false);
       }
     });
 
-    // Fallback Linking listener for OAuth redirects on native (cold start + background).
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      if (!mounted) return;
+      if (event === "PASSWORD_RECOVERY") {
+        setRecoveryState("ready");
+      }
+      setSession(nextSession);
+      if (initialCheckDone) {
+        setIsLoading(false);
+      }
+    });
+
     let linkingSub: ReturnType<typeof Linking.addEventListener> | undefined;
     if (Platform.OS !== "web") {
-      const handleFallbackUrl = (url: string | null) => {
-        try {
-          if (!mounted || !url || !hasOAuthCallbackData(url)) return;
-          void completeOAuthFromUrl(url).then((res) => {
-            if (mounted && res.error) {
-              Alert.alert("Google sign-in failed", res.error);
-            }
-          });
-        } catch (err) {
-          console.warn("OAuth redirect handling error:", err);
-        }
-      };
-
-      Linking.getInitialURL()
-        .then(handleFallbackUrl)
-        .catch(() => {});
-
       linkingSub = Linking.addEventListener("url", (event) => {
-        handleFallbackUrl(event?.url ?? null);
+        try {
+          handleIncomingUrl(event?.url ?? null);
+        } catch (err) {
+          console.warn("Deep link auth handling error:", err);
+        }
       });
     }
 
@@ -289,7 +402,148 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  async function sendPasswordResetEmail(
+    email: string
+  ): Promise<{ error: string | null }> {
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: RESET_PASSWORD_REDIRECT_URL,
+    });
+    return { error: error ? error.message : null };
+  }
+
+  async function updatePassword(
+    password: string
+  ): Promise<{ error: string | null }> {
+    const { error } = await supabase.auth.updateUser({ password });
+    return { error: error ? error.message : null };
+  }
+
+  function finishPasswordRecovery() {
+    setRecoveryState("none");
+  }
+
+  async function cancelPasswordRecovery(): Promise<void> {
+    setRecoveryState("none");
+    try {
+      await supabase.auth.signOut();
+    } catch {
+      // Ignore sign-out errors when leaving expired/cancelled recovery.
+    }
+  }
+
+  function clearAuthNotice() {
+    setAuthNotice(null);
+  }
+
+  async function deleteAllUserPhotos(userId: string): Promise<boolean> {
+    const foldersToList: string[] = [userId];
+    const filePaths: string[] = [];
+
+    while (foldersToList.length > 0) {
+      const folder = foldersToList.shift()!;
+      let offset = 0;
+
+      while (true) {
+        const { data, error: listError } = await supabase.storage
+          .from(ITEM_PHOTOS_BUCKET)
+          .list(folder, { limit: STORAGE_PAGE_SIZE, offset });
+
+        if (listError) {
+          console.error("[DeleteAccount] storage.list failed:", {
+            folder,
+            message: listError.message,
+            name: listError.name,
+          });
+          return false;
+        }
+
+        const entries = data ?? [];
+        for (const entry of entries) {
+          if (!entry.name) continue;
+          const fullPath = `${folder}/${entry.name}`;
+          if (entry.id === null) {
+            foldersToList.push(fullPath);
+          } else {
+            filePaths.push(fullPath);
+          }
+        }
+
+        if (entries.length < STORAGE_PAGE_SIZE) {
+          break;
+        }
+        offset += STORAGE_PAGE_SIZE;
+      }
+    }
+
+    for (let i = 0; i < filePaths.length; i += STORAGE_PAGE_SIZE) {
+      const chunk = filePaths.slice(i, i + STORAGE_PAGE_SIZE);
+      const { error: removeError } = await supabase.storage
+        .from(ITEM_PHOTOS_BUCKET)
+        .remove(chunk);
+
+      if (removeError) {
+        console.error("[DeleteAccount] storage.remove failed:", {
+          message: removeError.message,
+          name: removeError.name,
+        });
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  async function deleteAccount(): Promise<{ error: string | null }> {
+    const currentUserId = session?.user?.id ?? null;
+    if (!currentUserId) {
+      console.error("[DeleteAccount] No active user session.");
+      return { error: "Couldn't delete your account. Please try again." };
+    }
+
+    try {
+      const photosDeleted = await deleteAllUserPhotos(currentUserId);
+      if (!photosDeleted) {
+        return { error: "Couldn't delete your account. Please try again." };
+      }
+
+      const { error: rpcError } = await supabase.rpc("delete_my_account");
+      if (rpcError) {
+        console.error("[DeleteAccount] supabase.rpc('delete_my_account') failed:", {
+          message: rpcError.message,
+          details: rpcError.details,
+          code: rpcError.code,
+          hint: rpcError.hint,
+        });
+        return { error: "Couldn't delete your account. Please try again." };
+      }
+
+      try {
+        await AsyncStorage.multiRemove([
+          ...CLEARABLE_STORAGE_KEYS,
+          `vestra.getStartedDismissed.v1:${currentUserId}`,
+        ]);
+      } catch {
+        // Ignore AsyncStorage cleanup errors so sign-out still completes.
+      }
+
+      try {
+        await supabase.auth.signOut({ scope: "local" });
+      } catch {
+        // Fallback to resetting local session state directly if signOut throws.
+      }
+
+      setRecoveryState("none");
+      setSession(null);
+      setAuthNotice("Your account has been deleted.");
+      return { error: null };
+    } catch (err) {
+      console.error("[DeleteAccount] Unexpected error:", err);
+      return { error: "Couldn't delete your account. Please try again." };
+    }
+  }
+
   async function signOut(): Promise<{ error: string | null }> {
+    setRecoveryState("none");
     const { error } = await supabase.auth.signOut();
     return { error: error ? error.message : null };
   }
@@ -300,9 +554,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         session,
         user: session?.user ?? null,
         isLoading,
+        recoveryState,
+        isPasswordRecovery: recoveryState !== "none",
+        authNotice,
+        clearAuthNotice,
         signIn,
         signUp,
         signInWithGoogle,
+        sendPasswordResetEmail,
+        updatePassword,
+        finishPasswordRecovery,
+        cancelPasswordRecovery,
+        deleteAccount,
         signOut,
       }}
     >

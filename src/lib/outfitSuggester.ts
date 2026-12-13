@@ -7,6 +7,19 @@ import type { WardrobeItem } from "@/constants/wardrobe";
 
 export type SuggestionOccasion = "casual" | "work" | "party";
 
+export type OutfitFeedbackEntry = {
+  id: string;
+  itemIds: string[];
+  occasion: string;
+  liked: boolean;
+  createdAt?: string;
+};
+
+export const FEEDBACK_LIKED_PAIR_WEIGHT = 2;
+export const FEEDBACK_DISLIKED_PAIR_PENALTY = 3;
+export const FEEDBACK_EXACT_LIKED_BONUS = 2;
+export const FEEDBACK_EXACT_DISLIKED_PENALTY = 1000;
+
 export type SuggestionWeather = {
   tempC: number;
   isRainy: boolean;
@@ -198,7 +211,98 @@ function getWeatherBand(
   return "mild";
 }
 
-function scoreItem(
+type LearnedFeedback = {
+  hasFeedback: boolean;
+  likedPairs: Map<string, number>;
+  dislikedPairs: Map<string, number>;
+  exactLikedKeys: Set<string>;
+  exactDislikedKeys: Set<string>;
+};
+
+function makePairKey(idA: string, idB: string): string {
+  return idA < idB ? `${idA}|${idB}` : `${idB}|${idA}`;
+}
+
+function makeOutfitSignature(itemIds: string[]): string {
+  return Array.from(new Set(itemIds)).sort().join(",");
+}
+
+function buildLearnedFeedback(
+  allItems: WardrobeItem[],
+  feedback: OutfitFeedbackEntry[] | undefined,
+  occasion: SuggestionOccasion
+): LearnedFeedback {
+  const likedPairs = new Map<string, number>();
+  const dislikedPairs = new Map<string, number>();
+  const exactLikedKeys = new Set<string>();
+  const exactDislikedKeys = new Set<string>();
+
+  if (!feedback || feedback.length === 0) {
+    return {
+      hasFeedback: false,
+      likedPairs,
+      dislikedPairs,
+      exactLikedKeys,
+      exactDislikedKeys,
+    };
+  }
+
+  const validItemIds = new Set(allItems.map((item) => item.id));
+  let validRowsCount = 0;
+
+  for (const row of feedback) {
+    if (!Array.isArray(row.itemIds) || row.itemIds.length === 0) continue;
+    // Ignore feedback rows referencing any item the user has since deleted.
+    const allPresent = row.itemIds.every((id) => validItemIds.has(id));
+    if (!allPresent) continue;
+
+    validRowsCount += 1;
+    const uniqueIds = Array.from(new Set(row.itemIds));
+    const pairTarget = row.liked ? likedPairs : dislikedPairs;
+
+    for (let i = 0; i < uniqueIds.length; i += 1) {
+      for (let j = i + 1; j < uniqueIds.length; j += 1) {
+        const key = makePairKey(uniqueIds[i], uniqueIds[j]);
+        pairTarget.set(key, (pairTarget.get(key) ?? 0) + 1);
+      }
+    }
+
+    if (row.occasion.trim().toLowerCase() === occasion) {
+      const signature = makeOutfitSignature(uniqueIds);
+      if (row.liked) {
+        exactLikedKeys.add(signature);
+      } else {
+        exactDislikedKeys.add(signature);
+      }
+    }
+  }
+
+  return {
+    hasFeedback: validRowsCount > 0,
+    likedPairs,
+    dislikedPairs,
+    exactLikedKeys,
+    exactDislikedKeys,
+  };
+}
+
+function scorePairFeedbackWithSelected(
+  candidate: WardrobeItem,
+  selected: WardrobeItem[],
+  learned: LearnedFeedback
+): number {
+  if (!learned.hasFeedback || selected.length === 0) return 0;
+  let delta = 0;
+  for (const piece of selected) {
+    const key = makePairKey(candidate.id, piece.id);
+    delta += (learned.likedPairs.get(key) ?? 0) * FEEDBACK_LIKED_PAIR_WEIGHT;
+    delta -=
+      (learned.dislikedPairs.get(key) ?? 0) * FEEDBACK_DISLIKED_PAIR_PENALTY;
+  }
+  return delta;
+}
+
+function scoreItemBase(
   item: WardrobeItem,
   occasion: SuggestionOccasion,
   weatherBand: "hot" | "mild" | "cold",
@@ -256,9 +360,53 @@ function scoreItem(
     score += 1;
   }
 
-  // Slight jitter so Shuffle rotates through top-scoring pieces
-  score += Math.random() * 1.6;
   return score;
+}
+
+function scoreItem(
+  item: WardrobeItem,
+  occasion: SuggestionOccasion,
+  weatherBand: "hot" | "mild" | "cold",
+  isRainy: boolean,
+  jitterScale = 1.6
+): number {
+  // Slight jitter so Shuffle rotates through top-scoring pieces
+  return (
+    scoreItemBase(item, occasion, weatherBand, isRainy) +
+    Math.random() * jitterScale
+  );
+}
+
+function scoreCandidateOutfit(
+  items: WardrobeItem[],
+  occasion: SuggestionOccasion,
+  weatherBand: "hot" | "mild" | "cold",
+  isRainy: boolean,
+  learned: LearnedFeedback
+): number {
+  let total = 0;
+  for (const item of items) {
+    total += scoreItemBase(item, occasion, weatherBand, isRainy);
+  }
+
+  for (let i = 0; i < items.length; i += 1) {
+    for (let j = i + 1; j < items.length; j += 1) {
+      const key = makePairKey(items[i].id, items[j].id);
+      total += (learned.likedPairs.get(key) ?? 0) * FEEDBACK_LIKED_PAIR_WEIGHT;
+      total -=
+        (learned.dislikedPairs.get(key) ?? 0) * FEEDBACK_DISLIKED_PAIR_PENALTY;
+    }
+  }
+
+  const signature = makeOutfitSignature(items.map((item) => item.id));
+  if (learned.exactDislikedKeys.has(signature)) {
+    total -= FEEDBACK_EXACT_DISLIKED_PENALTY;
+  } else if (learned.exactLikedKeys.has(signature)) {
+    total += FEEDBACK_EXACT_LIKED_BONUS;
+  }
+
+  total += Math.random() * 0.75;
+  return total;
 }
 
 function pickBestCandidate(
@@ -267,7 +415,9 @@ function pickBestCandidate(
   occasion: SuggestionOccasion,
   weatherBand: "hot" | "mild" | "cold",
   isRainy: boolean,
-  avoidSet: Set<string>
+  avoidSet: Set<string>,
+  learned: LearnedFeedback,
+  jitterScale = 1.6
 ): WardrobeItem | null {
   if (candidates.length === 0) return null;
 
@@ -280,7 +430,17 @@ function pickBestCandidate(
   let bestScore = Number.NEGATIVE_INFINITY;
 
   for (const item of pool) {
-    let total = scoreItem(item, occasion, weatherBand, isRainy);
+    let total = scoreItem(item, occasion, weatherBand, isRainy, jitterScale);
+    total += scorePairFeedbackWithSelected(item, selected, learned);
+    if (learned.hasFeedback && learned.exactDislikedKeys.size > 0) {
+      const nextSignature = makeOutfitSignature([
+        ...selected.map((piece) => piece.id),
+        item.id,
+      ]);
+      if (learned.exactDislikedKeys.has(nextSignature)) {
+        total -= FEEDBACK_EXACT_DISLIKED_PENALTY;
+      }
+    }
     if (avoidSet.has(item.id) && pool.length > 1) {
       total -= 1.25;
     }
@@ -299,7 +459,9 @@ function pickFootwear(
   occasion: SuggestionOccasion,
   weatherBand: "hot" | "mild" | "cold",
   isRainy: boolean,
-  avoidSet: Set<string>
+  avoidSet: Set<string>,
+  learned: LearnedFeedback,
+  jitterScale = 1.6
 ): WardrobeItem | null {
   if (shoesPool.length === 0) return null;
   if (isRainy) {
@@ -311,7 +473,9 @@ function pickFootwear(
         occasion,
         weatherBand,
         isRainy,
-        avoidSet
+        avoidSet,
+        learned,
+        jitterScale
       );
     }
   }
@@ -321,7 +485,9 @@ function pickFootwear(
     occasion,
     weatherBand,
     isRainy,
-    avoidSet
+    avoidSet,
+    learned,
+    jitterScale
   );
 }
 
@@ -331,7 +497,9 @@ function pickOptionalOuterwear(
   occasion: SuggestionOccasion,
   weatherBand: "hot" | "mild" | "cold",
   isRainy: boolean,
-  avoidSet: Set<string>
+  avoidSet: Set<string>,
+  learned: LearnedFeedback,
+  jitterScale = 1.6
 ): WardrobeItem | null {
   if (outerwear.length === 0 || weatherBand === "hot") return null;
   if (weatherBand === "mild" && Math.random() >= 0.5) return null;
@@ -341,7 +509,9 @@ function pickOptionalOuterwear(
     occasion,
     weatherBand,
     isRainy,
-    avoidSet
+    avoidSet,
+    learned,
+    jitterScale
   );
 }
 
@@ -404,7 +574,9 @@ function buildStandardOutfit(
   occasion: SuggestionOccasion,
   weatherBand: "hot" | "mild" | "cold",
   isRainy: boolean,
-  avoidSet: Set<string>
+  avoidSet: Set<string>,
+  learned: LearnedFeedback,
+  jitterScale = 1.6
 ): WardrobeItem[] | null {
   if (tops.length === 0 || bottoms.length === 0 || shoes.length === 0) {
     return null;
@@ -417,7 +589,9 @@ function buildStandardOutfit(
     occasion,
     weatherBand,
     isRainy,
-    avoidSet
+    avoidSet,
+    learned,
+    jitterScale
   );
   if (!top) return null;
   chosen.push(top);
@@ -428,7 +602,9 @@ function buildStandardOutfit(
     occasion,
     weatherBand,
     isRainy,
-    avoidSet
+    avoidSet,
+    learned,
+    jitterScale
   );
   if (!bottom) return null;
   chosen.push(bottom);
@@ -439,7 +615,9 @@ function buildStandardOutfit(
     occasion,
     weatherBand,
     isRainy,
-    avoidSet
+    avoidSet,
+    learned,
+    jitterScale
   );
   if (layer) chosen.push(layer);
 
@@ -449,7 +627,9 @@ function buildStandardOutfit(
     occasion,
     weatherBand,
     isRainy,
-    avoidSet
+    avoidSet,
+    learned,
+    jitterScale
   );
   if (!footwear) return null;
   chosen.push(footwear);
@@ -464,7 +644,9 @@ function buildDressOutfit(
   occasion: SuggestionOccasion,
   weatherBand: "hot" | "mild" | "cold",
   isRainy: boolean,
-  avoidSet: Set<string>
+  avoidSet: Set<string>,
+  learned: LearnedFeedback,
+  jitterScale = 1.6
 ): WardrobeItem[] | null {
   const fittingDresses = dresses.filter((d) => dressFitsOccasion(d, occasion));
   if (fittingDresses.length === 0 || shoes.length === 0) {
@@ -478,7 +660,9 @@ function buildDressOutfit(
     occasion,
     weatherBand,
     isRainy,
-    avoidSet
+    avoidSet,
+    learned,
+    jitterScale
   );
   if (!dress) return null;
   chosen.push(dress);
@@ -489,7 +673,9 @@ function buildDressOutfit(
     occasion,
     weatherBand,
     isRainy,
-    avoidSet
+    avoidSet,
+    learned,
+    jitterScale
   );
   if (layer) chosen.push(layer);
 
@@ -499,7 +685,9 @@ function buildDressOutfit(
     occasion,
     weatherBand,
     isRainy,
-    avoidSet
+    avoidSet,
+    learned,
+    jitterScale
   );
   if (!footwear) return null;
   chosen.push(footwear);
@@ -511,7 +699,9 @@ function buildEthnicOutfit(
   ethnicItems: WardrobeItem[],
   weatherBand: "hot" | "mild" | "cold",
   isRainy: boolean,
-  avoidSet: Set<string>
+  avoidSet: Set<string>,
+  learned: LearnedFeedback,
+  jitterScale = 1.6
 ): WardrobeItem[] | null {
   if (ethnicItems.length === 0) return null;
 
@@ -533,7 +723,9 @@ function buildEthnicOutfit(
       "party",
       weatherBand,
       isRainy,
-      avoidSet
+      avoidSet,
+      learned,
+      jitterScale
     );
     if (!primary) return null;
     const chosen: WardrobeItem[] = [primary];
@@ -545,7 +737,9 @@ function buildEthnicOutfit(
         "party",
         weatherBand,
         isRainy,
-        avoidSet
+        avoidSet,
+        learned,
+        jitterScale
       );
       if (layer) chosen.push(layer);
     }
@@ -557,7 +751,9 @@ function buildEthnicOutfit(
         "party",
         weatherBand,
         isRainy,
-        avoidSet
+        avoidSet,
+        learned,
+        jitterScale
       );
       if (shoe) chosen.push(shoe);
     }
@@ -573,7 +769,9 @@ function buildEthnicOutfit(
       "party",
       weatherBand,
       isRainy,
-      avoidSet
+      avoidSet,
+      learned,
+      jitterScale
     );
   }
 
@@ -590,7 +788,9 @@ function buildEthnicOutfit(
       "party",
       weatherBand,
       isRainy,
-      avoidSet
+      avoidSet,
+      learned,
+      jitterScale
     );
   }
 
@@ -601,7 +801,10 @@ export function suggestOutfit(
   allItems: WardrobeItem[],
   weather: SuggestionWeather | null,
   occasion: SuggestionOccasion = "casual",
-  options?: { avoidItemIds?: string[] }
+  options?: {
+    avoidItemIds?: string[];
+    feedback?: OutfitFeedbackEntry[];
+  }
 ): OutfitSuggestion {
   const occasionLabel = OCCASION_LABELS[occasion];
   if (allItems.length === 0) {
@@ -616,6 +819,7 @@ export function suggestOutfit(
   const weatherBand = getWeatherBand(weather);
   const isRainy = Boolean(weather?.isRainy);
   const avoidSet = new Set(options?.avoidItemIds ?? []);
+  const learned = buildLearnedFeedback(allItems, options?.feedback, occasion);
 
   // Strict separation: ethnic wear is only for party and never mixed with non-ethnic items.
   const nonEthnicItems = allItems.filter((item) => !isEthnicItem(item));
@@ -633,8 +837,11 @@ export function suggestOutfit(
 
   type CandidateOutfit = { items: WardrobeItem[]; isEthnic: boolean };
   const candidates: CandidateOutfit[] = [];
+  const attempts = learned.hasFeedback ? 8 : 3;
 
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    const jitterScale =
+      learned.hasFeedback && attempt % 2 === 1 ? 6.5 : 1.6;
     const standard = buildStandardOutfit(
       tops,
       bottoms,
@@ -643,7 +850,9 @@ export function suggestOutfit(
       occasion,
       weatherBand,
       isRainy,
-      avoidSet
+      avoidSet,
+      learned,
+      jitterScale
     );
     if (standard) {
       candidates.push({ items: standard, isEthnic: false });
@@ -656,7 +865,9 @@ export function suggestOutfit(
       occasion,
       weatherBand,
       isRainy,
-      avoidSet
+      avoidSet,
+      learned,
+      jitterScale
     );
     if (dressLook) {
       candidates.push({ items: dressLook, isEthnic: false });
@@ -667,7 +878,9 @@ export function suggestOutfit(
         ethnicItems,
         weatherBand,
         isRainy,
-        avoidSet
+        avoidSet,
+        learned,
+        jitterScale
       );
       if (ethnicLook) {
         candidates.push({ items: ethnicLook, isEthnic: true });
@@ -678,7 +891,27 @@ export function suggestOutfit(
   if (candidates.length > 0) {
     const fresh = candidates.filter((c) => !sameItemSet(c.items, avoidSet));
     const pool = fresh.length > 0 ? fresh : candidates;
-    const picked = pool[Math.floor(Math.random() * pool.length)];
+
+    let picked: CandidateOutfit;
+    if (learned.hasFeedback) {
+      picked = pool[0];
+      let bestScore = Number.NEGATIVE_INFINITY;
+      for (const candidate of pool) {
+        const candidateScore = scoreCandidateOutfit(
+          candidate.items,
+          occasion,
+          weatherBand,
+          isRainy,
+          learned
+        );
+        if (candidateScore > bestScore) {
+          bestScore = candidateScore;
+          picked = candidate;
+        }
+      }
+    } else {
+      picked = pool[Math.floor(Math.random() * pool.length)];
+    }
 
     return {
       ok: true,
@@ -730,5 +963,244 @@ export function suggestOutfit(
     occasion,
     occasionLabel,
     reason: "Add at least one top and one bottom to get suggestions.",
+  };
+}
+
+const SUGGESTION_SLOT_ORDER: Record<string, number> = {
+  tops: 0,
+  dresses: 0,
+  ethnic: 0,
+  bottoms: 1,
+  footwear: 2,
+  outerwear: 3,
+  bags: 4,
+  accessories: 5,
+};
+
+export function buildSuggestionFromItems(
+  selectedItems: WardrobeItem[],
+  weather: SuggestionWeather | null,
+  occasion: SuggestionOccasion
+): OutfitSuggestion {
+  const occasionLabel = OCCASION_LABELS[occasion];
+  if (selectedItems.length === 0) {
+    return {
+      ok: false,
+      occasion,
+      occasionLabel,
+      reason: "Add clothes to your wardrobe to get suggestions.",
+    };
+  }
+
+  const ordered = [...selectedItems].sort(
+    (a, b) =>
+      (SUGGESTION_SLOT_ORDER[a.category] ?? 9) -
+      (SUGGESTION_SLOT_ORDER[b.category] ?? 9)
+  );
+  const categories = new Set(ordered.map((item) => item.category));
+  const hasTopAndBottom = categories.has("tops") && categories.has("bottoms");
+  const hasDress = categories.has("dresses");
+  const hasEthnic = ordered.some(isEthnicItem);
+
+  if (!hasTopAndBottom && !hasDress && !hasEthnic) {
+    return {
+      ok: false,
+      occasion,
+      occasionLabel,
+      reason: "Invalid outfit combination.",
+    };
+  }
+
+  if (hasEthnic && !ordered.every(isEthnicItem)) {
+    return {
+      ok: false,
+      occasion,
+      occasionLabel,
+      reason: "Cannot mix ethnic wear with non-ethnic pieces.",
+    };
+  }
+
+  return {
+    ok: true,
+    occasion,
+    occasionLabel,
+    outfitName: formatOutfitName(occasion, weather, hasEthnic),
+    summaryLine: formatSummaryLine(occasion, weather),
+    items: ordered,
+  };
+}
+
+/**
+ * Finds a replacement outfit after a thumbs-down that is distinct from the
+ * current outfit and not an exact match for any previously disliked outfit
+ * for the same occasion. Returns null when no other combination exists.
+ */
+export function suggestOutfitAfterDislike(
+  allItems: WardrobeItem[],
+  weather: SuggestionWeather | null,
+  occasion: SuggestionOccasion,
+  currentItemIds: string[],
+  feedback?: OutfitFeedbackEntry[]
+): (OutfitSuggestion & { ok: true }) | null {
+  if (allItems.length === 0) return null;
+
+  const currentSig = makeOutfitSignature(currentItemIds);
+  const learned = buildLearnedFeedback(allItems, feedback, occasion);
+
+  const isFreshNonDisliked = (items: WardrobeItem[]): boolean => {
+    const sig = makeOutfitSignature(items.map((item) => item.id));
+    return sig !== currentSig && !learned.exactDislikedKeys.has(sig);
+  };
+
+  const quick = suggestOutfit(allItems, weather, occasion, {
+    avoidItemIds: currentItemIds,
+    feedback,
+  });
+  if (quick.ok && isFreshNonDisliked(quick.items)) {
+    return quick;
+  }
+
+  const weatherBand = getWeatherBand(weather);
+  const isRainy = Boolean(weather?.isRainy);
+  const nonEthnic = allItems.filter((item) => !isEthnicItem(item));
+  const ethnic =
+    occasion === "party" ? allItems.filter((item) => isEthnicItem(item)) : [];
+
+  const tops = nonEthnic.filter((i) => i.category === "tops");
+  const bottoms = nonEthnic.filter((i) => i.category === "bottoms");
+  const dresses = nonEthnic
+    .filter((i) => i.category === "dresses")
+    .filter((d) => dressFitsOccasion(d, occasion));
+  const footwear = nonEthnic.filter((i) => i.category === "footwear");
+  const outerwear =
+    weatherBand === "hot"
+      ? []
+      : nonEthnic.filter((i) => i.category === "outerwear");
+
+  const layerChoices: (WardrobeItem | null)[] =
+    weatherBand === "cold" && outerwear.length > 0
+      ? [...outerwear, null]
+      : weatherBand === "mild" && outerwear.length > 0
+        ? [null, ...outerwear]
+        : [null];
+
+  let bestCombo: { items: WardrobeItem[]; score: number; isEthnic: boolean } | null =
+    null;
+  let checked = 0;
+  const MAX_CHECKS = 500;
+
+  const consider = (combo: WardrobeItem[], isEthnic: boolean) => {
+    if (checked >= MAX_CHECKS) return;
+    checked += 1;
+    if (!isFreshNonDisliked(combo)) return;
+    let total = scoreCandidateOutfit(
+      combo,
+      occasion,
+      weatherBand,
+      isRainy,
+      learned
+    );
+    // Slightly prefer harmonious colors over clashing fallbacks
+    let clashCount = 0;
+    for (let i = 0; i < combo.length; i += 1) {
+      for (let j = i + 1; j < combo.length; j += 1) {
+        if (colorsClash(combo[i], combo[j])) clashCount += 1;
+      }
+    }
+    total -= clashCount * 4;
+    if (!bestCombo || total > bestCombo.score) {
+      bestCombo = { items: combo, score: total, isEthnic };
+    }
+  };
+
+  for (const top of tops) {
+    for (const bottom of bottoms) {
+      for (const shoe of footwear) {
+        for (const layer of layerChoices) {
+          const combo = layer ? [top, bottom, layer, shoe] : [top, bottom, shoe];
+          consider(combo, false);
+          if (checked >= MAX_CHECKS) break;
+        }
+        if (checked >= MAX_CHECKS) break;
+      }
+      if (checked >= MAX_CHECKS) break;
+    }
+    if (checked >= MAX_CHECKS) break;
+  }
+
+  for (const dress of dresses) {
+    for (const shoe of footwear) {
+      for (const layer of layerChoices) {
+        const combo = layer ? [dress, layer, shoe] : [dress, shoe];
+        consider(combo, false);
+        if (checked >= MAX_CHECKS) break;
+      }
+      if (checked >= MAX_CHECKS) break;
+    }
+    if (checked >= MAX_CHECKS) break;
+  }
+
+  if (occasion === "party" && ethnic.length > 0) {
+    const mainEthnic = ethnic.filter((i) => i.category === "ethnic");
+    const ethnicTops = ethnic.filter((i) => i.category === "tops");
+    const ethnicBottoms = ethnic.filter((i) => i.category === "bottoms");
+    const ethnicDresses = ethnic
+      .filter((i) => i.category === "dresses")
+      .filter((d) => dressFitsOccasion(d, "party"));
+    const ethnicShoes = ethnic.filter((i) => i.category === "footwear");
+    const ethnicOuterwear =
+      weatherBand === "hot"
+        ? []
+        : ethnic.filter((i) => i.category === "outerwear");
+    const ethnicLayers: (WardrobeItem | null)[] =
+      weatherBand === "cold" && ethnicOuterwear.length > 0
+        ? [...ethnicOuterwear, null]
+        : [null];
+
+    for (const main of mainEthnic) {
+      const shoesOpt: (WardrobeItem | null)[] =
+        ethnicShoes.length > 0 ? ethnicShoes : [null];
+      for (const shoe of shoesOpt) {
+        for (const layer of ethnicLayers) {
+          const combo = [main, ...(layer ? [layer] : []), ...(shoe ? [shoe] : [])];
+          consider(combo, true);
+          if (checked >= MAX_CHECKS) break;
+        }
+        if (checked >= MAX_CHECKS) break;
+      }
+      if (checked >= MAX_CHECKS) break;
+    }
+
+    for (const dress of ethnicDresses) {
+      for (const shoe of ethnicShoes) {
+        consider([dress, shoe], true);
+        if (checked >= MAX_CHECKS) break;
+      }
+      if (checked >= MAX_CHECKS) break;
+    }
+
+    for (const top of ethnicTops) {
+      for (const bottom of ethnicBottoms) {
+        for (const shoe of ethnicShoes) {
+          consider([top, bottom, shoe], true);
+          if (checked >= MAX_CHECKS) break;
+        }
+        if (checked >= MAX_CHECKS) break;
+      }
+      if (checked >= MAX_CHECKS) break;
+    }
+  }
+
+  if (!bestCombo) return null;
+  const chosen: { items: WardrobeItem[]; score: number; isEthnic: boolean } =
+    bestCombo;
+
+  return {
+    ok: true,
+    occasion,
+    occasionLabel: OCCASION_LABELS[occasion],
+    outfitName: formatOutfitName(occasion, weather, chosen.isEthnic),
+    summaryLine: formatSummaryLine(occasion, weather),
+    items: chosen.items,
   };
 }

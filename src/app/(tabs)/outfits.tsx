@@ -1,7 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useCallback, useMemo, useRef, useState } from "react";
 import {
-  Alert,
   FlatList,
   Pressable,
   StyleSheet,
@@ -13,6 +12,7 @@ import {
 import { GestureDetector } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { AiStylistModal } from "@/components/AiStylistModal";
 import {
   AiOutfitBannerSkeleton,
   OutfitCardSkeleton,
@@ -51,20 +51,16 @@ const SORT_LABELS: Record<SortMode, string> = {
 
 const SORT_ORDER: SortMode[] = ["newest", "oldest", "mostItems"];
 
-function AiOutfitBanner() {
+function AiOutfitBanner({ onOpenAi }: { onOpenAi: () => void }) {
   const { colors, isDark } = useTheme();
   const cardBg = isDark ? "#4D2699" : colors.primary;
   const cardBorder = isDark ? "rgba(160, 116, 245, 0.36)" : "transparent";
 
-  function handleOpenAi() {
-    Alert.alert("Create outfit with AI", "Coming soon");
-  }
-
   return (
     <Pressable
-      onPress={handleOpenAi}
+      onPress={onOpenAi}
       accessibilityRole="button"
-      accessibilityLabel="Create outfit with AI, coming soon"
+      accessibilityLabel="Create outfit with AI"
       style={({ pressed }) => [
         styles.aiBanner,
         { backgroundColor: cardBg, borderColor: cardBorder },
@@ -79,7 +75,7 @@ function AiOutfitBanner() {
         </Text>
 
         <View style={styles.aiButton}>
-          <Text style={styles.aiButtonText}>Coming soon</Text>
+          <Text style={styles.aiButtonText}>Style with AI</Text>
           <Ionicons name="arrow-forward" size={14} color="#4D2699" />
         </View>
       </View>
@@ -122,6 +118,7 @@ type OutfitsPageProps = {
   onCycleSort: () => void;
   onSaveOffset: (key: string, offset: number) => void;
   onRetry: () => void;
+  onOpenAi: () => void;
 };
 
 function OutfitsPage({
@@ -139,6 +136,7 @@ function OutfitsPage({
   onCycleSort,
   onSaveOffset,
   onRetry,
+  onOpenAi,
 }: OutfitsPageProps) {
   const { colors } = useTheme();
   const listRef = useRef<FlatList<string>>(null);
@@ -218,7 +216,7 @@ function OutfitsPage({
           ListHeaderComponent={
             <View>
               <FadeInUp style={styles.aiWrap}>
-                <AiOutfitBanner />
+                <AiOutfitBanner onOpenAi={onOpenAi} />
               </FadeInUp>
 
               {outfits.length > 0 ? (
@@ -389,6 +387,7 @@ function OutfitsContent() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [sortMode, setSortMode] = useState<SortMode>("newest");
   const [activeKey, setActiveKey] = useState("All");
+  const [aiSheetOpen, setAiSheetOpen] = useState(false);
   const scrollOffsetsRef = useRef<Record<string, number>>({});
 
   const cardWidth = (screenWidth - PADDING * 2 - GAP) / 2;
@@ -597,8 +596,14 @@ function OutfitsContent() {
               scrollOffsetsRef.current[key] = offset;
             }}
             onRetry={() => void refreshOutfits()}
+            onOpenAi={() => setAiSheetOpen(true)}
           />
         )}
+      />
+
+      <AiStylistModal
+        visible={aiSheetOpen}
+        onClose={() => setAiSheetOpen(false)}
       />
     </View>
   );

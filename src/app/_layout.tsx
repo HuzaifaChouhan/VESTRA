@@ -21,7 +21,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 function RootStack() {
   const { colors, isDark } = useTheme();
-  const { session, isLoading } = useAuth();
+  const { session, isLoading, isPasswordRecovery } = useAuth();
   const { hasSeenWalkthrough, isLoaded: walkthroughLoaded } = useWalkthrough();
 
   if (!isSupabaseConfigured) {
@@ -52,6 +52,11 @@ function RootStack() {
 
   const isSignedIn = Boolean(session);
   const signedOutRoute = hasSeenWalkthrough ? "/auth" : "/walkthrough";
+  const activeRedirect = isPasswordRecovery
+    ? "/reset-password"
+    : isSignedIn
+      ? "/"
+      : signedOutRoute;
 
   const base = isDark ? DarkTheme : DefaultTheme;
   const navigationTheme = {
@@ -76,7 +81,10 @@ function RootStack() {
           contentStyle: { backgroundColor: colors.background },
         }}
       >
-        <Stack.Protected guard={isSignedIn} redirectTo={signedOutRoute}>
+        <Stack.Protected
+          guard={isSignedIn && !isPasswordRecovery}
+          redirectTo={activeRedirect}
+        >
           <Stack.Screen name="(tabs)" />
           <Stack.Screen
             name="add-item"
@@ -117,8 +125,8 @@ function RootStack() {
         </Stack.Protected>
 
         <Stack.Protected
-          guard={!isSignedIn && !hasSeenWalkthrough}
-          redirectTo={isSignedIn ? "/" : "/auth"}
+          guard={!isSignedIn && !hasSeenWalkthrough && !isPasswordRecovery}
+          redirectTo={activeRedirect}
         >
           <Stack.Screen
             name="walkthrough"
@@ -127,11 +135,21 @@ function RootStack() {
         </Stack.Protected>
 
         <Stack.Protected
-          guard={!isSignedIn && hasSeenWalkthrough}
-          redirectTo={isSignedIn ? "/" : "/walkthrough"}
+          guard={!isSignedIn && hasSeenWalkthrough && !isPasswordRecovery}
+          redirectTo={activeRedirect}
         >
           <Stack.Screen
             name="auth"
+            options={{ animation: "fade" }}
+          />
+        </Stack.Protected>
+
+        <Stack.Protected
+          guard={isPasswordRecovery}
+          redirectTo={isSignedIn ? "/" : signedOutRoute}
+        >
+          <Stack.Screen
+            name="reset-password"
             options={{ animation: "fade" }}
           />
         </Stack.Protected>

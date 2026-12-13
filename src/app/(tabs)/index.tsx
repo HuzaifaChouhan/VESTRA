@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -31,6 +31,7 @@ import {
   SkeletonCrossfade,
   useDelayedLoading,
 } from "@/components/Skeleton";
+import { SuggestedPieceTile } from "@/components/SuggestedPieceTile";
 import {
   CATEGORY_ICONS,
   ITEM_IMAGE_BG,
@@ -41,12 +42,8 @@ import {
 import { RADIUS } from "@/constants/radius";
 import type { Outfit, WardrobeItem } from "@/constants/wardrobe";
 import { useLocalWeather } from "@/hooks/useLocalWeather";
-import {
-  SUGGESTION_OCCASIONS,
-  suggestOutfit,
-  type OutfitSuggestion,
-  type SuggestionOccasion,
-} from "@/lib/outfitSuggester";
+import { useOutfitStylist } from "@/hooks/useOutfitStylist";
+import { SUGGESTION_OCCASIONS } from "@/lib/outfitSuggester";
 import { useOutfits } from "@/outfits/OutfitsProvider";
 import { useProfile } from "@/profile/ProfileProvider";
 import { useTabBarSpace } from "@/theme/layout";
@@ -189,68 +186,6 @@ function PieceThumbnail({
         />
       )}
     </View>
-  );
-}
-
-function SuggestedPieceTile({ piece }: { piece: WardrobeItem }) {
-  const { colors } = useTheme();
-  const [imageLoaded, setImageLoaded] = useState(false);
-  const showLoadedSurface = Boolean(piece.imageUri && imageLoaded);
-
-  return (
-    <Pressable
-      onPress={() =>
-        router.push({
-          pathname: "/item/[id]",
-          params: { id: piece.id },
-        })
-      }
-      accessibilityRole="button"
-      accessibilityLabel={piece.name}
-      style={({ pressed }) => [
-        styles.suggestionItemCard,
-        showLoadedSurface
-          ? {
-              backgroundColor: ITEM_IMAGE_BG,
-              borderWidth: 1,
-              borderColor: ITEM_IMAGE_BORDER,
-            }
-          : {
-              backgroundColor: colors.surfaceAlt,
-            },
-        pressed && styles.pressed,
-      ]}
-    >
-      {piece.imageUri ? (
-        <FadeInImage
-          uri={piece.imageUri}
-          resizeMode="contain"
-          borderRadius={RADIUS.sharp}
-          containerStyle={styles.suggestionImageWrap}
-          onLoadStateChange={setImageLoaded}
-          fallback={
-            <View style={styles.fallbackCenter}>
-              <Ionicons
-                name={CATEGORY_ICONS[piece.category]}
-                size={22}
-                color={colors.textMuted}
-              />
-            </View>
-          }
-        />
-      ) : (
-        <Ionicons
-          name={CATEGORY_ICONS[piece.category]}
-          size={22}
-          color={colors.textMuted}
-        />
-      )}
-      <View style={styles.collageTag}>
-        <Text style={styles.collageTagText} numberOfLines={1}>
-          {piece.name}
-        </Text>
-      </View>
-    </Pressable>
   );
 }
 
@@ -442,36 +377,28 @@ function HomeFeed({
     isLoading: outfitsLoading,
     error: outfitsError,
     refreshOutfits,
-    addOutfit,
   } = useOutfits();
+  const {
+    occasion,
+    setOccasion,
+    suggestion,
+    activeAiDetails,
+    aiStyleNotice,
+    feedbackBadgeLabel,
+    isStylingWithAI,
+    isSavingOutfit,
+    isCurrentSuggestionSaved,
+    isSuggestionLiked,
+    isSuggestionDisliked,
+    shuffleSuggestion,
+    styleWithAI,
+    rateSuggestion,
+    saveSuggestion,
+  } = useOutfitStylist({ autoGenerate: true });
 
   const verticalList = usePullToRefreshList();
   const outfitsHorizontalList = usePullToRefreshList();
   const itemsHorizontalList = usePullToRefreshList();
-
-  const [occasion, setOccasion] = useState<SuggestionOccasion>("casual");
-  const [suggestion, setSuggestion] = useState<OutfitSuggestion>(() =>
-    suggestOutfit(items, weather, "casual")
-  );
-  const [isSavingOutfit, setIsSavingOutfit] = useState(false);
-  const [savedSuggestionKey, setSavedSuggestionKey] = useState<string | null>(
-    null
-  );
-
-  const itemIdsKey = useMemo(
-    () => items.map((item) => item.id).join(","),
-    [items]
-  );
-  const weatherKey = weather
-    ? `${weather.tempC}:${weather.isRainy}:${weather.conditionLabel}`
-    : "none";
-
-  useEffect(() => {
-    setSuggestion(suggestOutfit(items, weather, occasion));
-    setSavedSuggestionKey(null);
-    // Regenerate automatically only when wardrobe item set, weather, or occasion changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [itemIdsKey, weatherKey, occasion]);
 
   const itemById = useMemo(() => {
     const map = new Map<string, WardrobeItem>();
@@ -501,46 +428,10 @@ function HomeFeed({
   const heroCardBg = isDark ? "#4D2699" : colors.primary;
   const heroCardBorder = isDark ? "rgba(160, 116, 245, 0.36)" : "transparent";
 
-  const currentSuggestionKey = suggestion.ok
-    ? `${suggestion.occasion}:${suggestion.items.map((item) => item.id).join(",")}`
-    : null;
-  const isCurrentSuggestionSaved = Boolean(
-    currentSuggestionKey && savedSuggestionKey === currentSuggestionKey
-  );
-
   function resolvePieces(outfit: Outfit): WardrobeItem[] {
     return outfit.itemIds
       .map((id) => itemById.get(id))
       .filter((entry): entry is WardrobeItem => entry !== undefined);
-  }
-
-  function handleShuffleSuggestion() {
-    const avoidItemIds = suggestion.ok
-      ? suggestion.items.map((item) => item.id)
-      : undefined;
-    setSuggestion(suggestOutfit(items, weather, occasion, { avoidItemIds }));
-    setSavedSuggestionKey(null);
-  }
-
-  async function handleSaveSuggestedOutfit() {
-    if (!suggestion.ok || isSavingOutfit || isCurrentSuggestionSaved) return;
-    setIsSavingOutfit(true);
-    try {
-      await addOutfit({
-        name: suggestion.outfitName,
-        occasion: suggestion.occasionLabel,
-        itemIds: suggestion.items.map((item) => item.id),
-        isFavorite: false,
-      });
-      setSavedSuggestionKey(currentSuggestionKey);
-    } catch (err) {
-      Alert.alert(
-        "Could not save outfit",
-        err instanceof Error ? err.message : "Please try again."
-      );
-    } finally {
-      setIsSavingOutfit(false);
-    }
   }
 
   return (
@@ -712,10 +603,35 @@ function HomeFeed({
                         <Ionicons name="sparkles" size={12} color="#FBF8F1" />
                         <Text style={styles.heroLabelText}>TODAY&apos;S AI FIT</Text>
                       </View>
+                      {feedbackBadgeLabel ? (
+                        <View
+                          accessibilityLiveRegion="polite"
+                          style={[
+                            styles.feedbackNotedPill,
+                            { backgroundColor: colors.accentSoft },
+                          ]}
+                        >
+                          <Ionicons
+                            name="checkmark"
+                            size={12}
+                            color={colors.accentText}
+                          />
+                          <Text
+                            style={[
+                              styles.feedbackNotedText,
+                              { color: colors.accentText },
+                            ]}
+                          >
+                            {feedbackBadgeLabel}
+                          </Text>
+                        </View>
+                      ) : null}
                     </View>
 
                     <Text style={styles.heroTitle} numberOfLines={1}>
-                      {suggestion.ok ? suggestion.outfitName : "Today's outfit"}
+                      {suggestion && suggestion.ok
+                        ? suggestion.outfitName
+                        : "Today's outfit"}
                     </Text>
 
                     <View style={styles.occasionChipRow}>
@@ -750,7 +666,7 @@ function HomeFeed({
                       })}
                     </View>
 
-                    {suggestion.ok ? (
+                    {suggestion && suggestion.ok ? (
                       <>
                         <Text style={styles.heroSub} numberOfLines={1}>
                           {suggestion.summaryLine}
@@ -762,9 +678,32 @@ function HomeFeed({
                           ))}
                         </View>
 
+                        {activeAiDetails ? (
+                          <View style={styles.aiStyleDetails}>
+                            {activeAiDetails.reason ? (
+                              <Text style={styles.aiStyleReason}>
+                                {activeAiDetails.reason}
+                              </Text>
+                            ) : null}
+                            {activeAiDetails.tips.map((tip, tipIdx) => (
+                              <Text key={tipIdx} style={styles.aiStyleTip}>
+                                • {tip}
+                              </Text>
+                            ))}
+                          </View>
+                        ) : null}
+
+                        {aiStyleNotice ? (
+                          <View style={styles.aiNoticeBox}>
+                            <Text style={styles.aiNoticeText}>
+                              {aiStyleNotice}
+                            </Text>
+                          </View>
+                        ) : null}
+
                         <View style={styles.heroActionsRow}>
                           <Pressable
-                            onPress={handleShuffleSuggestion}
+                            onPress={shuffleSuggestion}
                             accessibilityRole="button"
                             accessibilityLabel="Shuffle outfit suggestion"
                             style={({ pressed }) => [
@@ -783,7 +722,81 @@ function HomeFeed({
                           </Pressable>
 
                           <Pressable
-                            onPress={() => void handleSaveSuggestedOutfit()}
+                            onPress={() => void styleWithAI()}
+                            disabled={isStylingWithAI}
+                            accessibilityRole="button"
+                            accessibilityLabel="Style with AI"
+                            style={({ pressed }) => [
+                              styles.heroSecondaryButton,
+                              pressed && !isStylingWithAI && styles.pressed,
+                            ]}
+                          >
+                            {isStylingWithAI ? (
+                              <ActivityIndicator size="small" color="#FBF8F1" />
+                            ) : (
+                              <Ionicons
+                                name="sparkles-outline"
+                                size={15}
+                                color="#FBF8F1"
+                              />
+                            )}
+                            <Text style={styles.heroSecondaryButtonText}>
+                              {isStylingWithAI ? "Styling..." : "Style with AI"}
+                            </Text>
+                          </Pressable>
+
+                          <Pressable
+                            onPress={() => rateSuggestion(true)}
+                            disabled={isSuggestionLiked}
+                            hitSlop={{ top: 5, bottom: 5, left: 4, right: 4 }}
+                            accessibilityRole="button"
+                            accessibilityLabel="Like suggested outfit"
+                            accessibilityState={{ selected: isSuggestionLiked }}
+                            style={({ pressed }) => [
+                              styles.heroThumbButton,
+                              isSuggestionLiked
+                                ? { backgroundColor: colors.accentSoft }
+                                : styles.heroThumbInactive,
+                              pressed && !isSuggestionLiked && styles.heroThumbPressed,
+                            ]}
+                          >
+                            <Ionicons
+                              name={
+                                isSuggestionLiked ? "thumbs-up" : "thumbs-up-outline"
+                              }
+                              size={15}
+                              color={isSuggestionLiked ? colors.accentText : "#FBF8F1"}
+                            />
+                          </Pressable>
+
+                          <Pressable
+                            onPress={() => rateSuggestion(false)}
+                            disabled={isSuggestionDisliked}
+                            hitSlop={{ top: 5, bottom: 5, left: 4, right: 4 }}
+                            accessibilityRole="button"
+                            accessibilityLabel="Dislike suggested outfit"
+                            accessibilityState={{ selected: isSuggestionDisliked }}
+                            style={({ pressed }) => [
+                              styles.heroThumbButton,
+                              isSuggestionDisliked
+                                ? styles.heroThumbDislikedActive
+                                : styles.heroThumbInactive,
+                              pressed && !isSuggestionDisliked && styles.heroThumbPressed,
+                            ]}
+                          >
+                            <Ionicons
+                              name={
+                                isSuggestionDisliked
+                                  ? "thumbs-down"
+                                  : "thumbs-down-outline"
+                              }
+                              size={15}
+                              color={isSuggestionDisliked ? "#4D2699" : "#FBF8F1"}
+                            />
+                          </Pressable>
+
+                          <Pressable
+                            onPress={() => void saveSuggestion()}
                             disabled={isSavingOutfit || isCurrentSuggestionSaved}
                             accessibilityRole="button"
                             accessibilityLabel="Save suggested outfit"
@@ -818,7 +831,11 @@ function HomeFeed({
                       </>
                     ) : (
                       <>
-                        <Text style={styles.heroSub}>{suggestion.reason}</Text>
+                        <Text style={styles.heroSub}>
+                          {suggestion && !suggestion.ok
+                            ? suggestion.reason
+                            : "Add at least one top and one bottom to get suggestions."}
+                        </Text>
 
                         <Pressable
                           onPress={() => router.push("/add-item")}
@@ -1274,6 +1291,18 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     letterSpacing: 0.9,
   },
+  feedbackNotedPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: RADIUS.pill,
+  },
+  feedbackNotedText: {
+    fontSize: 11,
+    fontWeight: "700",
+  },
   heroTitle: {
     color: "#FBF8F1",
     fontSize: 21,
@@ -1313,25 +1342,41 @@ const styles = StyleSheet.create({
   },
   suggestionItemsRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     gap: 8,
   },
-  suggestionItemCard: {
-    flex: 1,
-    maxWidth: 88,
-    height: 92,
-    borderRadius: RADIUS.sharp,
-    overflow: "hidden",
-    alignItems: "center",
-    justifyContent: "center",
+  aiStyleDetails: {
+    gap: 4,
+    paddingTop: 2,
   },
-  suggestionImageWrap: {
-    padding: 4,
-    paddingBottom: 20,
+  aiStyleReason: {
+    color: "#FBF8F1",
+    fontSize: 13,
+    fontWeight: "600",
+    lineHeight: 18,
+  },
+  aiStyleTip: {
+    color: "rgba(251, 248, 241, 0.82)",
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  aiNoticeBox: {
+    backgroundColor: "rgba(255, 255, 255, 0.14)",
+    borderRadius: RADIUS.sharp,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  aiNoticeText: {
+    color: "rgba(251, 248, 241, 0.92)",
+    fontSize: 12,
+    fontWeight: "600",
+    lineHeight: 16,
   },
   heroActionsRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
-    gap: 10,
+    gap: 8,
     marginTop: 4,
   },
   heroSecondaryButton: {
@@ -1340,13 +1385,31 @@ const styles = StyleSheet.create({
     gap: 6,
     backgroundColor: "rgba(255, 255, 255, 0.16)",
     borderRadius: RADIUS.pill,
-    paddingHorizontal: 14,
+    paddingHorizontal: 13,
     paddingVertical: 9,
   },
   heroSecondaryButtonText: {
     color: "#FBF8F1",
     fontSize: 13,
     fontWeight: "700",
+  },
+  heroThumbButton: {
+    width: 36,
+    height: 36,
+    borderRadius: RADIUS.pill,
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 1,
+  },
+  heroThumbInactive: {
+    backgroundColor: "rgba(255, 255, 255, 0.16)",
+  },
+  heroThumbPressed: {
+    backgroundColor: "rgba(255, 255, 255, 0.34)",
+    transform: [{ scale: 0.92 }],
+  },
+  heroThumbDislikedActive: {
+    backgroundColor: "#FBF8F1",
   },
   wearTodayButton: {
     alignSelf: "flex-start",
@@ -1366,22 +1429,6 @@ const styles = StyleSheet.create({
     color: "#4D2699",
     fontSize: 13,
     fontWeight: "800",
-  },
-  collageTag: {
-    position: "absolute",
-    left: 4,
-    right: 4,
-    bottom: 4,
-    backgroundColor: "rgba(21, 18, 21, 0.74)",
-    borderRadius: RADIUS.pill,
-    paddingHorizontal: 5,
-    paddingVertical: 2,
-  },
-  collageTagText: {
-    color: "#FBF8F1",
-    fontSize: 9,
-    fontWeight: "700",
-    textAlign: "center",
   },
   sectionHeader: {
     flexDirection: "row",

@@ -18,6 +18,10 @@ import {
   type WardrobeItem,
 } from "@/constants/wardrobe";
 import { supabase } from "@/lib/supabase";
+import type {
+  OutfitFeedbackEntry,
+  SuggestionOccasion,
+} from "@/lib/outfitSuggester";
 import {
   deleteItemPhoto,
   getSignedItemPhotoUrl,
@@ -45,11 +49,25 @@ type ItemRow = {
   is_favorite: boolean;
 };
 
+type OutfitFeedbackRow = {
+  id: string;
+  item_ids: string[] | null;
+  occasion: string;
+  liked: boolean;
+  created_at: string;
+};
+
 type WardrobeContextValue = {
   items: WardrobeItem[];
+  outfitFeedback: OutfitFeedbackEntry[];
   isLoading: boolean;
   error: string | null;
   refreshItems: () => Promise<boolean>;
+  submitOutfitFeedback: (input: {
+    itemIds: string[];
+    occasion: SuggestionOccasion;
+    liked: boolean;
+  }) => Promise<void>;
   addItem: (item: Omit<WardrobeItem, "id">) => Promise<void>;
   updateItem: (
     id: string,
@@ -86,8 +104,47 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
   const userId = user?.id ?? null;
 
   const [items, setItems] = useState<WardrobeItem[]>([]);
+  const [outfitFeedback, setOutfitFeedback] = useState<OutfitFeedbackEntry[]>(
+    []
+  );
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const refreshOutfitFeedback = useCallback(async (): Promise<void> => {
+    if (!userId) {
+      setOutfitFeedback([]);
+      return;
+    }
+
+    try {
+      const { data, error: fetchError } = await supabase
+        .from("outfit_feedback")
+        .select("id, item_ids, occasion, liked, created_at")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false });
+
+      if (fetchError) {
+        console.warn("[WardrobeProvider] Failed to load outfit_feedback:", fetchError.message);
+        return;
+      }
+
+      const rows = (data ?? []) as OutfitFeedbackRow[];
+      setOutfitFeedback(
+        rows.map((row) => ({
+          id: row.id,
+          itemIds: Array.isArray(row.item_ids) ? row.item_ids : [],
+          occasion: row.occasion,
+          liked: Boolean(row.liked),
+          createdAt: row.created_at,
+        }))
+      );
+    } catch (err) {
+      console.warn(
+        "[WardrobeProvider] Unexpected error loading outfit_feedback:",
+        err instanceof Error ? err.message : String(err)
+      );
+    }
+  }, [userId]);
 
   const refreshItems = useCallback(async (): Promise<boolean> => {
     if (!userId) {
@@ -138,6 +195,68 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void refreshItems();
   }, [refreshItems]);
+
+  useEffect(() => {
+    void refreshOutfitFeedback();
+  }, [refreshOutfitFeedback]);
+
+  const submitOutfitFeedback = useCallback(
+    async (input: {
+      itemIds: string[];
+      occasion: SuggestionOccasion;
+      liked: boolean;
+    }): Promise<void> => {
+      if (!userId) return;
+
+      const cleanIds = Array.from(new Set(input.itemIds));
+      if (cleanIds.length === 0) return;
+
+      const signature = [...cleanIds].sort().join(",");
+      const alreadyRecorded = outfitFeedback.some(
+        (entry) =>
+          entry.occasion.trim().toLowerCase() === input.occasion &&
+          entry.liked === input.liked &&
+          [...entry.itemIds].sort().join(",") === signature
+      );
+      if (alreadyRecorded) return;
+
+      const optimisticRow: OutfitFeedbackEntry = {
+        id: `local-${Date.now()}`,
+        itemIds: cleanIds,
+        occasion: input.occasion,
+        liked: input.liked,
+        createdAt: new Date().toISOString(),
+      };
+      setOutfitFeedback((current) => [optimisticRow, ...current]);
+
+      try {
+        const { error: insertError } = await supabase
+          .from("outfit_feedback")
+          .insert({
+            user_id: userId,
+            item_ids: cleanIds,
+            occasion: input.occasion,
+            liked: input.liked,
+          });
+
+        if (insertError) {
+          console.warn(
+            "[WardrobeProvider] Failed to save outfit_feedback:",
+            insertError.message
+          );
+          return;
+        }
+
+        await refreshOutfitFeedback();
+      } catch (err) {
+        console.warn(
+          "[WardrobeProvider] Unexpected error saving outfit_feedback:",
+          err instanceof Error ? err.message : String(err)
+        );
+      }
+    },
+    [outfitFeedback, refreshOutfitFeedback, userId]
+  );
 
   async function addItem(item: Omit<WardrobeItem, "id">) {
     if (!userId) {
@@ -342,9 +461,11 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
     <WardrobeContext.Provider
       value={{
         items,
+        outfitFeedback,
         isLoading,
         error,
         refreshItems,
+        submitOutfitFeedback,
         addItem,
         updateItem,
         deleteItem,
